@@ -6,44 +6,74 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { createTestDatabaseDirectory, removeTestDatabaseDirectory } from './test-db.js';
 
 const PORT = process.env.TEST_PORT || '9799';
 const BASE = `http://localhost:${PORT}`;
 const SERVER_PATH = fileURLToPath(new URL('../server.js', import.meta.url));
+const DB_DIR = createTestDatabaseDirectory();
 
 let serverProc;
+let sessionCookie;
+let capturedServerOutput = '';
 
 before(async () => {
-  serverProc = spawn(process.execPath, [SERVER_PATH], {
+  serverProc = spawn(process.execPath, ['--import', 'tsx', SERVER_PATH], {
     env: {
       ...process.env,
+      DB_DIR,
+      NODE_ENV: 'test',
       PORT,
-      LOG_LEVEL: 'error',
+      LOG_LEVEL: 'debug',
       FIRSTMINUTE_DOCJR_USE_LLM: 'false',
       FIRSTMINUTE_REFERENCE_LOOKUP: 'false',
-      FIRSTMINUTE_ALLOW_DRAFT_PROTOCOLS: 'true',
+      TRUSTED_PROXIES: '127.0.0.1,::1,::ffff:127.0.0.1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
+  serverProc.stdout.on('data', chunk => { capturedServerOutput += chunk.toString(); });
+  serverProc.stderr.on('data', chunk => { capturedServerOutput += chunk.toString(); });
   // Wait for server to be ready
+  let ready = false;
   for (let i = 0; i < 40; i++) {
     try {
       const r = await fetch(`${BASE}/api/health`);
-      if (r.ok) return;
+      if (r.ok) {
+        ready = true;
+        break;
+      }
     } catch {}
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error('server did not start');
+  if (!ready) throw new Error(`server did not start: ${capturedServerOutput}`);
+  const session = await createSession();
+  if (session.status !== 201) throw new Error('anonymous session did not start');
+  sessionCookie = session.cookie;
 });
 
-after(() => { if (serverProc) serverProc.kill(); });
+after(async () => {
+  if (serverProc && serverProc.exitCode === null) {
+    const exited = new Promise(resolve => serverProc.once('exit', resolve));
+    serverProc.kill();
+    await exited;
+  }
+  removeTestDatabaseDirectory(DB_DIR);
+});
 
-async function getJSON(path, opts = {}) {
-  const r = await fetch(`${BASE}${path}`, opts);
+async function requestJSON(path, opts = {}, cookie = sessionCookie) {
+  const headers = new Headers(opts.headers || {});
+  if (cookie) headers.set('Cookie', cookie);
+  const method = (opts.method || 'GET').toUpperCase();
+  if (!headers.has('Origin') && !['GET', 'HEAD'].includes(method)) headers.set('Origin', BASE);
+  const r = await fetch(`${BASE}${path}`, { ...opts, headers });
   const status = r.status;
   let body;
   try { body = await r.json(); } catch { body = null; }
   return { status, body, headers: r.headers };
+}
+
+function getJSON(path, opts = {}) {
+  return requestJSON(path, opts);
 }
 
 async function postJSON(path, data) {
@@ -52,6 +82,26 @@ async function postJSON(path, data) {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
   });
+}
+
+async function postJSONFromClient(path, data, clientIp) {
+  return requestJSON(path, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Forwarded-For': clientIp,
+    },
+    body: JSON.stringify(data),
+  }, null);
+}
+
+async function createSession() {
+  const response = await fetch(`${BASE}/api/auth/session`, {
+    method: 'POST',
+    headers: { Origin: BASE },
+  });
+  const cookie = (response.headers.get('set-cookie') || '').split(';')[0];
+  return { status: response.status, cookie, setCookie: response.headers.get('set-cookie') || '' };
 }
 
 async function putJSON(path, data) {
@@ -63,6 +113,37 @@ async function putJSON(path, data) {
 }
 
 // ---------- Health ----------
+test('patient-data APIs reject unauthenticated access', async () => {
+  const publicGuide = await fetch(`${BASE}/api/emergencies/cpr`);
+  assert.equal(publicGuide.status, 200);
+  const publicHospitals = await fetch(`${BASE}/api/hospitals`);
+  assert.equal(publicHospitals.status, 200);
+
+  const list = await fetch(`${BASE}/api/incidents`);
+  assert.equal(list.status, 401);
+  const reminders = await fetch(`${BASE}/api/reminders`);
+  assert.equal(reminders.status, 401);
+  const deleteOwner = await fetch(`${BASE}/api/me`, { method: 'DELETE', headers: { Origin: BASE } });
+  assert.equal(deleteOwner.status, 401);
+
+  const create = await fetch(`${BASE}/api/incidents`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Origin: BASE },
+    body: JSON.stringify({ type: 'bleeding' }),
+  });
+  assert.equal(create.status, 401);
+});
+
+test('anonymous session cookie is opaque and protected from browser scripts', async () => {
+  const session = await createSession();
+  assert.equal(session.status, 201);
+  assert.match(session.cookie, /^firstminute_session=[A-Za-z0-9_-]{40,60}$/);
+  assert.match(session.setCookie, /HttpOnly/);
+  assert.match(session.setCookie, /Secure/);
+  assert.match(session.setCookie, /SameSite=Strict/);
+  assert.match(session.setCookie, /Max-Age=/);
+});
+
 test('GET /api/health returns ok', async () => {
   const { status, body } = await getJSON('/api/health');
   assert.equal(status, 200);
@@ -85,6 +166,8 @@ test('GET /api/emergencies returns 12', async () => {
   assert.equal(status, 200);
   assert.equal(body.count, 12);
   assert.equal(body.emergencies[0].id, 'cpr');
+  assert.equal(body.emergencies[0].guidance_available, true);
+  assert.equal('steps' in body.emergencies[0], false);
 });
 
 test('GET /api/emergencies?q=snake filters', async () => {
@@ -97,7 +180,11 @@ test('GET /api/emergencies/cpr returns detail', async () => {
   const { status, body } = await getJSON('/api/emergencies/cpr');
   assert.equal(status, 200);
   assert.equal(body.id, 'cpr');
-  assert.ok(body.steps.length >= 6);
+  assert.equal(body.publication_status.status, 'draft');
+  assert.ok(body.publication_status.reviewer === null);
+  assert.ok(body.publication_status.review_date === null);
+  assert.ok(body.guidance.ordered_instructions.length >= 6);
+  assert.match(body.escalation.message, /call 112 now/i);
 });
 
 test('GET /api/emergencies/nonexistent → 404', async () => {
@@ -166,6 +253,16 @@ test('GET /api/incidents/:id returns detail', async () => {
   assert.equal(body.incident.id, createdIncidentId);
 });
 
+test('incident records are isolated to the authenticated browser owner', async () => {
+  const otherSession = await createSession();
+  assert.equal(otherSession.status, 201);
+
+  const detail = await requestJSON(`/api/incidents/${createdIncidentId}`, {}, otherSession.cookie);
+  assert.equal(detail.status, 404);
+  const list = await requestJSON('/api/incidents', {}, otherSession.cookie);
+  assert.equal(list.body.count, 0);
+});
+
 test('PUT /api/incidents/:id updates', async () => {
   const { status, body } = await putJSON(`/api/incidents/${createdIncidentId}`, {
     status: 'resolved', victims: 2,
@@ -192,10 +289,32 @@ test('POST /api/incidents with empty object creates a default incident', async (
 test('POST /api/incidents with invalid JSON → 400', async () => {
   const r = await fetch(`${BASE}/api/incidents`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: sessionCookie, Origin: BASE },
     body: 'not valid json{',
   });
   assert.equal(r.status, 400);
+});
+
+test('POST /api/incidents rejects oversized JSON bodies', async () => {
+  const response = await fetch(`${BASE}/api/incidents`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: sessionCookie,
+      Origin: BASE,
+    },
+    body: JSON.stringify({ description: 'x'.repeat(70 * 1024) }),
+  });
+  assert.equal(response.status, 413);
+});
+
+test('incident API rejects unsupported reporter PII fields', async () => {
+  const response = await postJSON('/api/incidents', {
+    type: 'bleeding',
+    reporterName: 'Sensitive Test Name',
+    reporterPhone: '+2348000000000',
+  });
+  assert.equal(response.status, 400);
 });
 
 test('DELETE /api/incidents/:id removes', async () => {
@@ -213,6 +332,9 @@ test('POST /api/reminders creates', async () => {
   });
   assert.equal(status, 201);
   createdReminderId = body.reminder.id;
+  const otherSession = await createSession();
+  const otherOwner = await requestJSON(`/api/reminders/${createdReminderId}`, {}, otherSession.cookie);
+  assert.equal(otherOwner.status, 404);
 });
 
 test('POST /api/reminders/:id/delivered marks delivered', async () => {
@@ -227,24 +349,37 @@ test('DELETE /api/reminders/:id removes', async () => {
 });
 
 // ---------- Video ----------
-test('GET /api/videos returns list with cpr ready', async () => {
-  const { body } = await getJSON('/api/videos');
-  assert.equal(body.total, 12);
-  assert.ok(body.readyCount >= 1);
-  const cpr = body.videos.find((v) => v.id === 'cpr');
-  assert.ok(cpr.ready);
+test('GET /api/videos hides videos without clearance and preserves escalation', async () => {
+  const { body, headers } = await getJSON('/api/videos');
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.equal(body.total, 0);
+  assert.equal(body.readyCount, 0);
+  assert.equal(body.blockedCount, 12);
+  assert.deepEqual(body.videos, []);
+  assert.match(body.escalation.message, /call 112 now/i);
+  assert.match(body.escalation.message, /nearest hospital/i);
 });
 
-test('GET /api/video/cpr returns ready status', async () => {
-  const { status, body } = await getJSON('/api/video/cpr');
-  assert.equal(status, 200);
-  assert.equal(body.status, 'ready');
-  assert.ok(body.url.endsWith('/cpr.mp4'));
+test('GET /api/video/cpr blocks uncleared cached media', async () => {
+  const { status, body, headers } = await getJSON('/api/video/cpr');
+  assert.equal(status, 403);
+  assert.equal(headers.get('cache-control'), 'no-store');
+  assert.equal(body.status, 'blocked');
+  assert.equal(body.error, 'video_not_cleared');
+  assert.match(body.escalation.message, /call 112 now/i);
 });
 
-test('GET /api/video/burns returns absent or processing (not ready)', async () => {
-  const { body } = await getJSON('/api/video/burns');
-  assert.ok(['absent', 'processing'].includes(body.status), `got ${body.status}`);
+test('POST /api/video/cpr blocks generation until cleared', async () => {
+  const { status, body } = await postJSON('/api/video/cpr', {});
+  assert.equal(status, 403);
+  assert.equal(body.error, 'video_not_cleared');
+});
+
+test('GET /api/video/burns blocks generation until cleared', async () => {
+  const { status, body } = await getJSON('/api/video/burns');
+  assert.equal(status, 403);
+  assert.equal(body.status, 'blocked');
+  assert.match(body.escalation.message, /call 112 now/i);
 });
 
 test('GET /api/video/unknown → 404', async () => {
@@ -252,12 +387,29 @@ test('GET /api/video/unknown → 404', async () => {
   assert.equal(status, 404);
 });
 
-test('GET /videos/cpr.mp4 streams with correct content type', async () => {
+test('GET /videos/cpr.mp4 blocks uncleared cached media', async () => {
   const r = await fetch(`${BASE}/videos/cpr.mp4`);
-  assert.equal(r.status, 200);
-  assert.equal(r.headers.get('content-type'), 'video/mp4');
-  const buf = Buffer.from(await r.arrayBuffer());
-  assert.ok(buf.length > 20000, 'non-trivial size');
+  assert.equal(r.status, 403);
+  const body = await r.json();
+  assert.equal(body.error, 'video_not_cleared');
+  assert.match(body.escalation.message, /nearest hospital/i);
+});
+
+test('GET /download/videos/cpr.mp4 blocks uncleared cached media on the static alias', async () => {
+  const r = await fetch(`${BASE}/download/videos/cpr.mp4`);
+  assert.equal(r.status, 403);
+  const body = await r.json();
+  assert.equal(body.error, 'video_not_cleared');
+  assert.match(body.escalation.message, /nearest hospital/i);
+});
+
+test('static file aliases cannot bypass clearance with different path casing', async () => {
+  for (const path of ['/Videos/cpr.mp4', '/download/Videos/cpr.mp4']) {
+    const response = await fetch(`${BASE}${path}`);
+    assert.equal(response.status, 403, path);
+    const body = await response.json();
+    assert.equal(body.error, 'video_not_cleared', path);
+  }
 });
 
 test('GET /videos/unknown.mp4 → 404', async () => {
@@ -287,7 +439,7 @@ test('POST /api/doctor returns a deterministic protocol and draft warning', asyn
   });
   assert.equal(status, 200);
   assert.equal(body.triage.protocol.protocol_id, 'BLEEDING-001');
-  assert.equal(body.triage.protocol.publication_status, 'draft');
+  assert.equal(body.triage.protocol.publication_status.status, 'draft');
   assert.equal(body.triage.classification.llm_used, false);
   assert.equal(body.triage.classification.source, 'rag_fallback');
   assert.match(body.reply, /not been clinically reviewed/i);
@@ -305,6 +457,7 @@ test('POST /api/doctor does not guess a protocol from a vague message', async ()
   assert.equal(body.triage.protocol, null);
   assert.equal(body.triage.classification.category, 'unclear');
   assert.match(body.reply, /could not reliably match/i);
+  assert.match(body.reply, /if you are unsure.*call 112 now or go to the nearest hospital/i);
 });
 
 test('POST /api/doctor uses age pathways and refuses unsupported stroke protocols', async () => {
@@ -343,14 +496,48 @@ test('POST /api/analyze with bad image URL → 400', async () => {
 test('GET / serves firstminute.html', async () => {
   const r = await fetch(`${BASE}/`);
   assert.equal(r.status, 200);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+  assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.ok(r.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
   const text = await r.text();
   assert.ok(text.includes('<!DOCTYPE html>') || text.includes('<html'));
+  const nonce = r.headers.get('content-security-policy').match(/'nonce-([^']+)'/)[1];
+  assert.ok(text.includes(`<script nonce="${nonce}">`));
+  assert.doesNotMatch(text, /\son[a-z]+\s*=/i);
 });
 
 test('GET /firstminute.html serves HTML', async () => {
   const r = await fetch(`${BASE}/firstminute.html`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('content-type'), 'text/html; charset=utf-8');
+  const html = await r.text();
+  assert.match(html, /id="doctorPrivacyNotice"/);
+  assert.match(html, /id="cameraPrivacyNotice"/);
+  assert.match(html, /third-party AI provider configured by the service operator/i);
+  assert.match(html, /Delete my saved data/);
+});
+
+test('static text assets use negotiated gzip compression on bandwidth-limited clients', async () => {
+  const compressed = await fetch(`${BASE}/firstminute.html`, {
+    headers: { 'Accept-Encoding': 'gzip' },
+  });
+  assert.equal(compressed.status, 200);
+  assert.equal(compressed.headers.get('content-encoding'), 'gzip');
+  assert.match(compressed.headers.get('vary'), /Accept-Encoding/i);
+  assert.match(await compressed.text(), /<title>FirstMinute/);
+
+  const declined = await fetch(`${BASE}/firstminute.html`, {
+    headers: { 'Accept-Encoding': 'gzip;q=0' },
+  });
+  assert.equal(declined.status, 200);
+  assert.equal(declined.headers.get('content-encoding'), null);
+});
+
+test('privacy consent helper is served from the same origin', async () => {
+  const response = await fetch(`${BASE}/privacy-consent.js`);
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('content-type'), /javascript/);
 });
 
 test('GET /README.md serves markdown', async () => {
@@ -365,15 +552,107 @@ test('Path traversal blocked → 404', async () => {
 });
 
 test('OPTIONS preflight returns 204 with CORS headers', async () => {
-  const r = await fetch(`${BASE}/api/doctor`, { method: 'OPTIONS' });
+  const r = await fetch(`${BASE}/api/doctor`, {
+    method: 'OPTIONS',
+    headers: { Origin: BASE, 'Access-Control-Request-Method': 'POST' },
+  });
   assert.equal(r.status, 204);
-  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+  assert.equal(r.headers.get('access-control-allow-origin'), BASE);
   assert.ok(r.headers.get('access-control-allow-methods').includes('POST'));
 });
 
-test('API responses include CORS allow-origin header', async () => {
-  const r = await fetch(`${BASE}/api/health`);
-  assert.equal(r.headers.get('access-control-allow-origin'), '*');
+test('CORS echoes only the same origin and rejects foreign origins', async () => {
+  const sameOrigin = await fetch(`${BASE}/api/health`, { headers: { Origin: BASE } });
+  assert.equal(sameOrigin.headers.get('access-control-allow-origin'), BASE);
+  assert.notEqual(sameOrigin.headers.get('access-control-allow-origin'), '*');
+
+  const foreign = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: 'https://not-firstminute.example' },
+  });
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.headers.get('access-control-allow-origin'), null);
+});
+
+test('development CORS accepts same-port loopback aliases for API and session requests', async () => {
+  const loopbackOrigin = `http://127.0.0.1:${PORT}`;
+  const health = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: loopbackOrigin },
+  });
+  assert.equal(health.status, 200);
+  assert.equal(health.headers.get('access-control-allow-origin'), loopbackOrigin);
+
+  const session = await fetch(`${BASE}/api/auth/session`, {
+    method: 'POST',
+    headers: { Origin: loopbackOrigin },
+  });
+  assert.equal(session.status, 201);
+  assert.equal(session.headers.get('access-control-allow-origin'), loopbackOrigin);
+
+  const wrongPort = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: `http://127.0.0.1:${Number(PORT) + 1}` },
+  });
+  assert.equal(wrongPort.status, 403);
+});
+
+test('security logs omit submitted medical details and identifiers', async () => {
+  const marker = 'PRIVATE-MEDICAL-LOG-CHECK-98431';
+  await postJSON('/api/doctor', { message: `Patient ${marker} has a severe injury` });
+  await postJSON('/api/incidents', {
+    type: 'bleeding',
+    description: marker,
+  });
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(capturedServerOutput.includes(marker), false);
+  assert.equal(capturedServerOutput.includes('Sensitive Test Name'), false);
+});
+
+test('DELETE /api/me deletes this owner data and revokes the browser session', async () => {
+  const reminder = await postJSON('/api/reminders', { title: 'Delete request test' });
+  assert.equal(reminder.status, 201);
+  const { status, body } = await requestJSON('/api/me', { method: 'DELETE' });
+  assert.equal(status, 200);
+  assert.ok(body.deleted.incidents >= 1);
+  assert.equal(body.deleted.reminders, 1);
+
+  const after = await requestJSON('/api/incidents');
+  assert.equal(after.status, 401);
+});
+
+test('doctor API returns 429 when the per-IP limit is reached', async () => {
+  let limited = false;
+  for (let attempt = 0; attempt < 12 && !limited; attempt++) {
+    const response = await postJSON('/api/doctor', { message: 'A minor cut' });
+    limited = response.status === 429;
+  }
+  assert.equal(limited, true);
+});
+
+test('trusted proxy separates client rate-limit buckets and public emergency APIs stay available', async () => {
+  const firstIp = '198.51.100.10';
+  const secondIp = '198.51.100.11';
+
+  for (let attempt = 0; attempt < 10; attempt++) {
+    const response = await postJSONFromClient('/api/doctor', { message: 'A minor cut' }, firstIp);
+    assert.equal(response.status, 200);
+  }
+  const secondClient = await postJSONFromClient('/api/doctor', { message: 'A minor cut' }, secondIp);
+  assert.equal(secondClient.status, 200);
+  const firstClientLimited = await postJSONFromClient('/api/doctor', { message: 'A minor cut' }, firstIp);
+  assert.equal(firstClientLimited.status, 429);
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const response = await postJSONFromClient('/api/analyze', {}, firstIp);
+    assert.equal(response.status, 400);
+  }
+  const analyzeLimited = await postJSONFromClient('/api/analyze', {}, firstIp);
+  assert.equal(analyzeLimited.status, 429);
+
+  for (const path of ['/api/emergencies', '/api/emergencies/cpr', '/api/hospitals', '/api/health']) {
+    const response = await fetch(`${BASE}${path}`, {
+      headers: { 'X-Forwarded-For': firstIp },
+    });
+    assert.equal(response.status, 200, path);
+  }
 });
 
 // ---------- 405 method not allowed ----------

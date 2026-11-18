@@ -1,0 +1,17 @@
+{
+  "name": "@firstminute/user-web",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@firstminute/shared": "*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

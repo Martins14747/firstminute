@@ -13,6 +13,7 @@ test('agency login requires a hashed password and valid TOTP with constant-time 
   const code = generateTotp(secret, 1_700_000_000_000);
   assert.equal(verifyTotp(secret, code, 1_700_000_000_000), true);
   assert.equal(verifyTotp(secret, '000000', 1_700_000_000_000), false);
+  assert.equal(verifyTotp(secret, code, 1_700_000_000_000, Math.floor(1_700_000_000_000 / 30_000)), false);
 });
 
 test('dispatcher, supervisor, and admin roles are least-privilege for dispatcher actions', () => {

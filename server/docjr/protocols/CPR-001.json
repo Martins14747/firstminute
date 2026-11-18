@@ -153,5 +153,9 @@
   },
   "version": "0.1.0",
   "last_review_date": "TBD",
-  "publication_status": "draft"
+  "publication_status": {
+    "status": "draft",
+    "reviewer": null,
+    "review_date": null
+  }
 }

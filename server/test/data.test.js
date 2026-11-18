@@ -114,8 +114,11 @@ test('prompts: doctor system prompt has safety rules', () => {
 
 test('prompts: vision base has no-diagnosis rule', () => {
   assert.ok(VISION_BASE.includes('NOT a doctor'));
-  assert.ok(VISION_BASE.includes('do NOT diagnose'));
-  assert.ok(VISION_BASE.includes('clinician must confirm'));
+  assert.ok(VISION_BASE.includes('must NOT diagnose'));
+  assert.ok(VISION_BASE.includes('Prefer "unclear" to guessing'));
+  assert.ok(VISION_BASE.includes('Cannot tell from this image'));
+  assert.ok(VISION_BASE.includes('Image quality: [usable or retake]'));
   assert.ok(VISION_BASE.includes('call 112'));
+  assert.ok(!VISION_BASE.includes('suggest a likely first-aid category'));
   assert.ok(DEFAULT_VISION_QUESTION.length > 50);
 });

@@ -1,16 +1,31 @@
 // test/lib.test.js — Unit tests for lib layer (router, http, db, videoStore).
 
-import { test } from 'node:test';
+import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Router } from '../lib/router.js';
-import { haversine, pathId } from '../lib/http.js';
-import {
+import fs from 'node:fs';
+import path from 'node:path';
+import { Router } from '../lib/router.ts';
+import { haversine, pathId } from '../lib/http.ts';
+import { createTestDatabaseDirectory, removeTestDatabaseDirectory } from './test-db.js';
+
+const TEST_DB_DIR = createTestDatabaseDirectory();
+process.env.DB_DIR = TEST_DB_DIR;
+const { config } = await import('../config.ts');
+const {
   createIncident, getIncident, listIncidents, updateIncident, deleteIncident,
   createReminder, getReminder, listReminders, deleteReminder, markReminderDelivered, _reset,
-} from '../lib/db.js';
-import {
+  createSession, getSessionByTokenHash, pruneExpiredData,
+} = await import('../lib/db.ts');
+const {
   isReady, isGenerating, isKnownVideo, getStatus, listAll, readyCount, _resetJobs,
-} from '../lib/videoStore.js';
+} = await import('../lib/videoStore.js');
+
+after(() => removeTestDatabaseDirectory(TEST_DB_DIR));
+
+test('db tests use a temporary isolated DB_DIR', () => {
+  assert.equal(config.dataDir, TEST_DB_DIR);
+  assert.notEqual(config.dataDir, new URL('../data/', import.meta.url).pathname);
+});
 
 // ---------- Router ----------
 test('router: static path match', () => {
@@ -86,32 +101,35 @@ test('http: pathId rejects unsafe chars', () => {
 // ---------- db (incidents) ----------
 test('db: incident CRUD lifecycle', () => {
   _reset();
-  const inc = createIncident({ type: 'bleeding', severity: 'high', description: 'test cut' });
+  const ownerId = 'owner-a';
+  const inc = createIncident({ type: 'bleeding', severity: 'high', description: 'test cut' }, ownerId);
   assert.ok(inc.id);
   assert.equal(inc.type, 'bleeding');
   assert.equal(inc.severity, 'high');
   assert.equal(inc.status, 'reported');
 
-  const fetched = getIncident(inc.id);
+  const fetched = getIncident(inc.id, ownerId);
   assert.deepEqual(fetched, inc);
 
-  const updated = updateIncident(inc.id, { status: 'resolved', victims: 3 });
+  const updated = updateIncident(inc.id, { status: 'resolved', victims: 3 }, ownerId);
   assert.equal(updated.status, 'resolved');
   assert.equal(updated.victims, 3);
 
-  const listed = listIncidents();
+  const listed = listIncidents(ownerId);
   assert.equal(listed.length, 1);
+  assert.equal(getIncident(inc.id, 'owner-b'), null);
+  assert.equal(listIncidents('owner-b').length, 0);
 
-  assert.equal(deleteIncident(inc.id), true);
-  assert.equal(getIncident(inc.id), null);
-  assert.equal(deleteIncident(inc.id), false);
+  assert.equal(deleteIncident(inc.id, ownerId), true);
+  assert.equal(getIncident(inc.id, ownerId), null);
+  assert.equal(deleteIncident(inc.id, ownerId), false);
 });
 
 test('db: incident field validation', () => {
   _reset();
   const inc = createIncident({
     type: 'x'.repeat(100), severity: 'invalid', victims: -5, description: 'd'.repeat(5000),
-  });
+  }, 'owner-a');
   assert.ok(inc.type.length <= 50, 'type truncated');
   assert.equal(inc.severity, 'med', 'invalid severity → med');
   assert.equal(inc.victims, 1, 'negative victims → 1');
@@ -121,16 +139,85 @@ test('db: incident field validation', () => {
 // ---------- db (reminders) ----------
 test('db: reminder CRUD lifecycle', () => {
   _reset();
-  const rem = createReminder({ title: 'Check patient', emergencyType: 'burns', dueAt: 1234567890 });
+  const ownerId = 'owner-a';
+  const rem = createReminder({ title: 'Check patient', emergencyType: 'burns', dueAt: 1234567890 }, ownerId);
   assert.ok(rem.id);
   assert.equal(rem.delivered, false);
 
-  const marked = markReminderDelivered(rem.id);
+  const marked = markReminderDelivered(rem.id, ownerId);
   assert.equal(marked.delivered, true);
 
-  assert.equal(deleteReminder(rem.id), true);
-  assert.equal(getReminder(rem.id), null);
-  assert.equal(deleteReminder(rem.id), false);
+  assert.equal(getReminder(rem.id, 'owner-b'), null);
+  assert.equal(listReminders('owner-b').length, 0);
+  assert.equal(deleteReminder(rem.id, ownerId), true);
+  assert.equal(getReminder(rem.id, ownerId), null);
+  assert.equal(deleteReminder(rem.id, ownerId), false);
+});
+
+test('db: expired patient data and sessions are pruned', () => {
+  _reset();
+  const ownerId = 'owner-retention';
+  const incident = createIncident({ type: 'other' }, ownerId);
+  const reminder = createReminder({ title: 'Follow up' }, ownerId);
+  const session = createSession('expired-session-hash');
+  const now = Date.now();
+  incident.createdAt = now - config.incidentRetentionMs - 1;
+  reminder.createdAt = now - config.reminderRetentionMs - 1;
+  session.expiresAt = now - 1;
+
+  assert.deepEqual(pruneExpiredData(now), {
+    incidents: 1,
+    reminders: 1,
+    sessions: 1,
+    legacyIncidents: 0,
+    legacyReminders: 0,
+    reporterFields: 0,
+    invalidRecords: 0,
+  });
+  assert.deepEqual(listIncidents(ownerId), []);
+  assert.deepEqual(listReminders(ownerId), []);
+  assert.equal(getSessionByTokenHash('expired-session-hash', now), null);
+});
+
+test('db: unowned legacy records are quarantined, private, and expire by retention policy', () => {
+  const now = Date.now();
+  const legacyIncident = {
+    id: 'legacy-incident',
+    type: 'bleeding',
+    description: 'legacy detail',
+    reporterName: 'legacy name',
+    createdAt: now,
+  };
+  const legacyReminder = {
+    id: 'legacy-reminder',
+    title: 'legacy follow up',
+    createdAt: now,
+  };
+  fs.writeFileSync(path.join(config.dataDir, 'db.json'), JSON.stringify({
+    incidents: [legacyIncident, null],
+    reminders: [legacyReminder],
+    sessions: [],
+  }));
+  _reset({ preserveFile: true });
+
+  const migrated = pruneExpiredData(now);
+  assert.equal(migrated.legacyIncidents, 0);
+  assert.equal(migrated.legacyReminders, 0);
+  assert.equal(migrated.reporterFields, 1);
+  assert.equal(migrated.invalidRecords, 1);
+  assert.deepEqual(listIncidents('new-owner'), []);
+  assert.deepEqual(listReminders('new-owner'), []);
+
+  const quarantined = JSON.parse(fs.readFileSync(path.join(config.dataDir, 'db.json'), 'utf8'));
+  assert.deepEqual(quarantined.incidents, []);
+  assert.deepEqual(quarantined.reminders, []);
+  assert.equal(quarantined.legacyIncidents[0].description, 'legacy detail');
+  assert.equal('reporterName' in quarantined.legacyIncidents[0], false);
+  assert.equal(quarantined.legacyReminders[0].title, 'legacy follow up');
+
+  const expired = pruneExpiredData(now + config.incidentRetentionMs + 1);
+  assert.equal(expired.legacyIncidents, 1);
+  assert.equal(expired.legacyReminders, 1);
 });
 
 // ---------- videoStore ----------
@@ -140,16 +227,14 @@ test('videoStore: known + unknown ids', () => {
   assert.ok(!isKnownVideo('nonexistent'));
 });
 
-test('videoStore: cpr video is cached (ready)', () => {
-  // The CPR walkthrough is pre-cached on disk
-  assert.ok(isReady('cpr'), 'cpr.mp4 should be cached');
+test('videoStore: cached videos remain blocked without catalog clearance', () => {
+  assert.equal(isReady('cpr'), false);
 });
 
-test('videoStore: getStatus for cached video returns ready', () => {
+test('videoStore: getStatus blocks cached videos until cleared', () => {
   const s = getStatus('cpr');
-  assert.equal(s.status, 'ready');
-  assert.ok(s.url.endsWith('/cpr.mp4'));
-  assert.ok(s.caption);
+  assert.equal(s.status, 'blocked');
+  assert.equal(s.cleared, false);
 });
 
 test('videoStore: getStatus for unknown id', () => {
@@ -157,10 +242,10 @@ test('videoStore: getStatus for unknown id', () => {
   assert.equal(s.status, 'unknown');
 });
 
-test('videoStore: listAll returns 12 entries', () => {
+test('videoStore: listAll hides videos without clearance', () => {
   const list = listAll();
-  assert.equal(list.length, 12);
-  assert.ok(readyCount() >= 1, 'at least cpr cached');
+  assert.deepEqual(list, []);
+  assert.equal(readyCount(), 0);
 });
 
 test('videoStore: not generating when no marker', () => {

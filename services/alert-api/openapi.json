@@ -1,0 +1,339 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "FirstMinute Alert API",
+    "version": "1.0.0",
+    "description": "Device-authenticated emergency alert API and agency-scoped dispatch endpoints."
+  },
+  "servers": [{ "url": "http://localhost:4000" }],
+  "paths": {
+    "/health": {
+      "get": {
+        "operationId": "getHealth",
+        "responses": {
+          "200": {
+            "description": "Database-backed health status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Health" } } }
+          }
+        }
+      }
+    },
+    "/v1/devices": {
+      "post": {
+        "operationId": "registerDevice",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeviceRegistration" } } }
+        },
+        "responses": {
+          "201": { "description": "Device registered" },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/device/setup": {
+      "get": {
+        "operationId": "getDeviceSetup",
+        "security": [{ "DeviceSignature": [] }],
+        "responses": {
+          "200": {
+            "description": "Current device setup without PIN secrets",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeviceSetupView" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      },
+      "post": {
+        "operationId": "saveDeviceSetup",
+        "security": [{ "DeviceSignature": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeviceSetupInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Setup and explicit consent saved" },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/alerts": {
+      "post": {
+        "operationId": "createAlert",
+        "security": [{ "DeviceSignature": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateAlertInput" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Persisted alert",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Alert" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/alerts/{alertId}/cancel": {
+      "post": {
+        "operationId": "cancelAlert",
+        "security": [{ "DeviceSignature": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CancelInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Alert cancelled or duress PIN accepted" },
+          "403": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/internal/agency/login": {
+      "post": {
+        "operationId": "agencyLogin",
+        "security": [{ "DashboardServiceKey": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgencyLoginInput" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Short-lived agency API token",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgencyLoginResult" } } }
+          },
+          "401": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/agency/alerts": {
+      "get": {
+        "operationId": "listAgencyAlerts",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Alerts routed to the authenticated agency",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Alert" } } } }
+          }
+        }
+      }
+    },
+    "/v1/agency/alerts/{alertId}": {
+      "get": {
+        "operationId": "getAgencyAlert",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "responses": { "200": { "description": "Agency-scoped alert" }, "404": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/accept": {
+      "post": {
+        "operationId": "acceptAgencyAlert",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "responses": { "200": { "description": "Alert accepted" }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/close": {
+      "post": {
+        "operationId": "closeAgencyAlert",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "requestBody": {
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CloseInput" } } }
+        },
+        "responses": { "200": { "description": "Alert closed and precise data deleted" }, "409": { "$ref": "#/components/responses/Error" } }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/media-token": {
+      "post": {
+        "operationId": "requestMediaToken",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "responses": {
+          "200": {
+            "description": "Short-lived token for the accepting agency only",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaToken" } } }
+          },
+          "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/agency/events": {
+      "get": {
+        "operationId": "subscribeAgencyEvents",
+        "security": [{ "BearerAuth": [] }],
+        "responses": { "200": { "description": "Server-sent events", "content": { "text/event-stream": { "schema": { "type": "string" } } } } }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "DeviceSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Device-Signature",
+        "description": "ECDSA P-256 signature over method, path, timestamp, nonce, and SHA-256 body digest. Device ID, timestamp, and nonce are separate required headers."
+      },
+      "BearerAuth": { "type": "http", "scheme": "bearer" },
+      "DashboardServiceKey": { "type": "apiKey", "in": "header", "name": "X-Service-Key" }
+    },
+    "responses": {
+      "Error": {
+        "description": "Request failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Error" } } }
+      }
+    },
+    "schemas": {
+      "Health": {
+        "type": "object",
+        "required": ["status"],
+        "properties": { "status": { "type": "string", "const": "ok" } }
+      },
+      "Error": {
+        "type": "object",
+        "required": ["error"],
+        "properties": { "error": { "type": "string" } }
+      },
+      "DeviceRegistration": {
+        "type": "object",
+        "required": ["id", "publicKey"],
+        "properties": {
+          "id": { "type": "string", "minLength": 12, "maxLength": 100 },
+          "publicKey": { "type": "string", "maxLength": 4096 }
+        },
+        "additionalProperties": false
+      },
+      "Contact": {
+        "type": "object",
+        "required": ["name", "phone"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "phone": { "type": "string", "pattern": "^\\\\+?[0-9 ()-]{7,24}$" }
+        },
+        "additionalProperties": false
+      },
+      "DeviceSetupInput": {
+        "type": "object",
+        "required": ["consent", "state", "lga", "contacts", "pin", "duressPin"],
+        "properties": {
+          "consent": { "type": "boolean", "const": true },
+          "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+          "lga": { "type": "string", "minLength": 2, "maxLength": 80 },
+          "contacts": { "type": "array", "maxItems": 5, "items": { "$ref": "#/components/schemas/Contact" } },
+          "pin": { "type": "string", "pattern": "^\\\\d{4,8}$" },
+          "duressPin": { "type": "string", "pattern": "^\\\\d{4,8}$" }
+        },
+        "additionalProperties": false
+      },
+      "DeviceSetupView": {
+        "type": "object",
+        "required": ["consented", "contacts"],
+        "properties": {
+          "consented": { "type": "boolean" },
+          "state": { "type": "string" },
+          "lga": { "type": "string" },
+          "contacts": { "type": "array", "items": { "$ref": "#/components/schemas/Contact" } }
+        }
+      },
+      "CreateAlertInput": {
+        "type": "object",
+        "required": ["tapCount", "location", "idempotencyKey"],
+        "properties": {
+          "tapCount": { "type": "integer", "enum": [3, 4], "description": "Three taps create a security alert; four create a medical alert." },
+          "location": {
+            "type": "object",
+            "required": ["lat", "lng", "state", "lga"],
+            "properties": {
+              "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+              "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+              "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+              "lga": { "type": "string", "minLength": 2, "maxLength": 80 }
+            },
+            "additionalProperties": false
+          },
+          "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 100 }
+        },
+        "additionalProperties": false
+      },
+      "Alert": {
+        "type": "object",
+        "required": ["id", "type", "createdAt", "agencyId", "escalated", "duress"],
+        "properties": {
+          "id": { "type": "string" },
+          "type": { "type": "string", "enum": ["security", "medical"] },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "lat": { "type": "number" },
+          "lng": { "type": "number" },
+          "state": { "type": "string" },
+          "lga": { "type": "string" },
+          "agencyId": { "type": ["string", "null"] },
+          "escalated": { "type": "boolean" },
+          "acceptedAt": { "type": ["string", "null"], "format": "date-time" },
+          "duress": { "type": "boolean" }
+        }
+      },
+      "CancelInput": {
+        "type": "object",
+        "required": ["pin"],
+        "properties": { "pin": { "type": "string", "pattern": "^\\\\d{4,8}$" } },
+        "additionalProperties": false
+      },
+      "AgencyLoginInput": {
+        "type": "object",
+        "required": ["username", "password", "totp"],
+        "properties": {
+          "username": { "type": "string" },
+          "password": { "type": "string" },
+          "totp": { "type": "string", "pattern": "^\\\\d{6}$" }
+        },
+        "additionalProperties": false
+      },
+      "AgencyPrincipal": {
+        "type": "object",
+        "required": ["userId", "agencyId", "role"],
+        "properties": {
+          "userId": { "type": "string" },
+          "agencyId": { "type": "string" },
+          "role": { "type": "string", "enum": ["dispatcher", "supervisor", "admin"] }
+        }
+      },
+      "AgencyLoginResult": {
+        "type": "object",
+        "required": ["principal", "token"],
+        "properties": {
+          "principal": { "$ref": "#/components/schemas/AgencyPrincipal" },
+          "token": { "type": "string" }
+        }
+      },
+      "CloseInput": {
+        "type": "object",
+        "properties": { "outcome": { "type": "string", "maxLength": 40 } },
+        "additionalProperties": false
+      },
+      "MediaToken": {
+        "type": "object",
+        "required": ["token", "expiresAt"],
+        "properties": {
+          "token": { "type": "string" },
+          "expiresAt": { "type": "integer" }
+        }
+      }
+    }
+  }
+}

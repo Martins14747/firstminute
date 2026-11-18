@@ -16,5 +16,9 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run generate --workspace @firstminute/shared
+      - run: git diff --exit-code -- packages/shared/src/generated.ts
       - run: npm test
       - run: docker build -t firstminute:ci .

@@ -1,7 +1,7 @@
-// Pre-generate AI video walkthroughs for all 12 emergencies.
+// Pre-generate AI video walkthroughs that have complete catalog clearance.
 // Resumable: skips any emergency whose MP4 already exists in the videos dir.
 // Usage:  node scripts/generate-videos.js [cpr] [burns] ...
-// If no args given, generates all missing ones.
+// If no args are given, considers all catalog-cleared videos.
 //
 // Each video: 5s, 1280x720, ~1MB, takes ~1 min to generate.
 
@@ -12,6 +12,8 @@ import http from 'node:http';
 import { VIDEO_PROMPTS, VIDEO_IDS } from './video-prompts.js';
 import { config } from '../server/config.js';
 import { getZAI } from '../server/lib/zai.js';
+import { isVideoCleared, VIDEO_MEDIA_CATALOG } from '../server/data/media-catalog.js';
+import { isReady } from '../server/lib/videoStore.js';
 
 const VIDEOS_DIR = config.videosDir;
 fs.mkdirSync(VIDEOS_DIR, { recursive: true });
@@ -101,6 +103,9 @@ async function generateOne(id) {
 
     console.log(`[${id}] Downloading from ${videoUrl.slice(0, 80)}…`);
     await download(videoUrl, outPath);
+    if (!isReady(id, VIDEO_MEDIA_CATALOG)) {
+      throw new Error('generated file hash differs from cleared catalog; review the final file and update its clearance');
+    }
     const sizeKB = (fs.statSync(outPath).size / 1024).toFixed(0);
     const secs = ((Date.now() - t0) / 1000).toFixed(0);
     console.log(`[${id}] ✅ Saved ${outPath} (${sizeKB} KB) in ${secs}s`);
@@ -113,14 +118,26 @@ async function generateOne(id) {
 
 async function main() {
   const args = process.argv.slice(2);
-  const ids = args.length ? args : VIDEO_IDS;
-  const results = { ok: [], fail: [] };
+  const requestedIds = args.length ? args : VIDEO_IDS;
+  const ids = requestedIds.filter(id => isVideoCleared(id, VIDEO_MEDIA_CATALOG));
+  const results = { ok: [], fail: [], blocked: [] };
+  for (const id of requestedIds) {
+    if (!isVideoCleared(id, VIDEO_MEDIA_CATALOG)) {
+      console.log(`[${id}] Blocked: video is not cleared in server/data/media-catalog.js.`);
+      results.blocked.push(id);
+    }
+  }
 
   for (const id of ids) {
     const outPath = path.join(VIDEOS_DIR, id + '.mp4');
     if (fs.existsSync(outPath) && fs.statSync(outPath).size > 50000) {
-      console.log(`[${id}] Already exists (${(fs.statSync(outPath).size/1024).toFixed(0)} KB), skipping.`);
-      results.ok.push(id);
+      if (isReady(id, VIDEO_MEDIA_CATALOG)) {
+        console.log(`[${id}] Already exists and matches the cleared SHA-256, skipping.`);
+        results.ok.push(id);
+      } else {
+        console.log(`[${id}] Blocked: cached file does not match the reviewed SHA-256.`);
+        results.blocked.push(id);
+      }
       continue;
     }
     if (!VIDEO_PROMPTS[id]) {
@@ -147,6 +164,7 @@ async function main() {
   console.log('\n=== Summary ===');
   console.log('OK:   ', results.ok.length, results.ok.join(', '));
   console.log('FAIL: ', results.fail.length, results.fail.join(', '));
+  console.log('BLOCKED:', results.blocked.length, results.blocked.join(', '));
 }
 
 main().catch(e => { console.error('Fatal:', e); process.exit(1); });

@@ -1,0 +1,46 @@
+{
+  "protocol_id": "CPR-FIXTURE-001",
+  "emergency_category": "cpr_cardiac_arrest",
+  "title": "Approved fixture protocol",
+  "description": "Synthetic test fixture; not clinical guidance.",
+  "applicable_age_groups": ["adult"],
+  "recognition_questions": [],
+  "observable_symptoms": [],
+  "immediate_safety_warnings": [],
+  "ordered_instructions": [
+    {
+      "step": 1,
+      "instruction": "FIXTURE APPROVED INSTRUCTION — synthetic test text only.",
+      "rationale": "Verifies fixture content reaches approved UI rendering.",
+      "must_not_skip": true
+    }
+  ],
+  "actions_to_avoid": [],
+  "escalation_conditions": [],
+  "equipment_requirements": [],
+  "approved_alternatives": [],
+  "follow_up_requirements": [],
+  "source_references": [
+    {
+      "source": "Test fixture",
+      "document": "Synthetic test source",
+      "section": "Fixture",
+      "url": "https://example.test/fixture-source",
+      "licence": "Test-only",
+      "citation": "Synthetic fixture citation"
+    }
+  ],
+  "reviewer": {
+    "name": "Fixture Reviewer",
+    "qualification": "Test credentials",
+    "institution": "Test suite",
+    "review_date": "2026-03-03"
+  },
+  "version": "0.0.0-test",
+  "last_review_date": "2026-03-03",
+  "publication_status": {
+    "status": "approved",
+    "reviewer": "Fixture Reviewer, Test Clinician",
+    "review_date": "2026-03-03"
+  }
+}

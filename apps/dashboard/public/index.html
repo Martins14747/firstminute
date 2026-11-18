@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FirstMinute Agency Dashboard</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div><strong>FirstMinute</strong><span>Agency dashboard</span></div>
+    <div>
+      <button id="enable-sound" class="secondary hidden" type="button">Enable audible alarm</button>
+      <button id="logout" class="secondary hidden" type="button">Sign out</button>
+    </div>
+  </header>
+  <main>
+    <section id="login-panel" class="panel login-panel">
+      <h1>Agency sign in</h1>
+      <p>Access is restricted to your agency tenant. Use your password and authenticator code.</p>
+      <form id="login-form">
+        <label>Username<input name="username" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <label>Authenticator code<input name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
+        <button type="submit">Sign in</button>
+      </form>
+      <p id="login-error" class="error" role="alert"></p>
+    </section>
+    <section id="dashboard-panel" class="hidden">
+      <div id="alarm" class="alarm hidden" role="alert" aria-live="assertive">NEW ALERT — CHECK DISPATCH</div>
+      <div class="dash-heading">
+        <div><h1>Live alerts</h1><p id="agency-label"></p></div>
+        <span id="connection" class="status">Connecting…</span>
+      </div>
+      <div id="alerts" class="alert-list" aria-live="polite"></div>
+      <p id="empty" class="empty">No active alerts routed to your agency.</p>
+    </section>
+    <p class="notice">Request live audio/video – pilot feature <button type="button" disabled>Unavailable</button></p>
+  </main>
+  <script src="/dashboard.js" defer></script>
+</body>
+</html>

@@ -14,7 +14,11 @@ test('device registration and signed requests authenticate the method, path, bod
     nonce: 'one-time-nonce-123456',
   };
   const signature = signDeviceRequest(privateKey, request);
-  assert.equal(verifyDeviceRequest(publicKey, request, signature), true);
-  assert.equal(verifyDeviceRequest(publicKey, { ...request, path: '/v1/alerts/other' }, signature), false);
-  assert.equal(verifyDeviceRequest(publicKey, { ...request, nonce: 'replay-nonce-abcdef' }, signature), false);
+  assert.equal(verifyDeviceRequest(publicKey, request, signature, request.timestamp), true);
+  assert.equal(verifyDeviceRequest(
+    publicKey, { ...request, path: '/v1/alerts/other' }, signature, request.timestamp,
+  ), false);
+  assert.equal(verifyDeviceRequest(
+    publicKey, { ...request, nonce: 'replay-nonce-abcdef' }, signature, request.timestamp,
+  ), false);
 });

@@ -3,12 +3,16 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';
-import { config } from '../config.js';
+import { config } from '../config.ts';
 import { videoCreate, asyncQuery } from './zai.js';
-import { logger } from './logger.js';
+import { logger } from './logger.ts';
 import { getVideoPrompt, getVideoCaption, VIDEO_IDS } from '../data/video-prompts.js';
+import {
+  getVideoClearance, isVideoCleared, VIDEO_MEDIA_CATALOG,
+} from '../data/media-catalog.ts';
 
 const VIDEOS_DIR = config.videosDir;
 const VIDEO_OPTS = config.video;
@@ -23,10 +27,14 @@ export function isKnownVideo(id) { return !!getVideoPrompt(id); }
 export function captionFor(id) { return getVideoCaption(id); }
 export function allVideoIds() { return VIDEO_IDS; }
 
-export function isReady(id) {
+export function isReady(id, catalog = VIDEO_MEDIA_CATALOG) {
+  const clearance = getVideoClearance(id, catalog);
+  if (!clearance) return false;
   try {
     const p = videoPath(id);
-    return fs.existsSync(p) && fs.statSync(p).size > 20000;
+    if (!fs.existsSync(p) || fs.statSync(p).size <= 20000) return false;
+    const digest = createHash('sha256').update(fs.readFileSync(p)).digest('hex');
+    return digest === clearance.file_sha256;
   } catch { return false; }
 }
 
@@ -69,9 +77,12 @@ function downloadVideo(url, dest) {
  * Kick off generation for an emergency id (idempotent).
  * Returns { status: 'ready' | 'processing' | 'failed' | 'absent' | error }.
  */
-export async function startGeneration(id) {
+export async function startGeneration(id, catalog = VIDEO_MEDIA_CATALOG) {
   if (!isKnownVideo(id)) return { error: 'unknown emergency id' };
-  if (isReady(id)) { clearMarker(id); return { status: 'ready', url: '/videos/' + id + '.mp4' }; }
+  if (!isVideoCleared(id, catalog)) {
+    return { status: 'blocked', error: 'video_not_cleared', cleared: false };
+  }
+  if (isReady(id, catalog)) { clearMarker(id); return { status: 'ready', url: '/videos/' + id + '.mp4' }; }
   if (isGenerating(id)) return { status: 'processing' };
   if (jobs[id] && jobs[id].status === 'processing') return { status: 'processing' };
 
@@ -117,7 +128,7 @@ export async function startGeneration(id) {
       if (!videoUrl) throw new Error('no video url in result');
 
       await downloadVideo(videoUrl, videoPath(id));
-      if (!isReady(id)) throw new Error('downloaded file too small');
+      if (!isReady(id, catalog)) throw new Error('downloaded file does not match the reviewed SHA-256');
       jobs[id].status = 'ready';
       clearMarker(id);
       logger.info('video ready', { id });
@@ -134,40 +145,44 @@ export async function startGeneration(id) {
 
 /**
  * Get the current status of a video.
- * @returns {{ status: string, url?: string, caption?: string, error?: string, elapsedSec?: number }}
+ * @returns {{ status: string, url?: string, caption?: string, error?: string, elapsedSec?: number, cleared?: boolean, clearance?: object }}
  */
-export function getStatus(id) {
+export function getStatus(id, catalog = VIDEO_MEDIA_CATALOG) {
   if (!isKnownVideo(id)) return { status: 'unknown', error: 'unknown emergency id' };
+  const clearance = getVideoClearance(id, catalog);
+  if (!clearance) return { status: 'blocked', error: 'video_not_cleared', cleared: false };
   const caption = captionFor(id);
-  if (isReady(id)) {
+  if (isReady(id, catalog)) {
     clearMarker(id);
-    return { status: 'ready', url: '/videos/' + id + '.mp4', caption };
+    return { status: 'ready', url: '/videos/' + id + '.mp4', caption, cleared: true, clearance };
   }
-  if (isGenerating(id)) return { status: 'processing', caption, note: 'generating' };
-  const job = jobs[id];
-  if (job && job.status === 'processing') {
-    return { status: 'processing', elapsedSec: Math.round((Date.now() - job.startedAt) / 1000), caption };
-  }
-  if (job && job.status === 'failed') return { status: 'failed', error: job.error, caption };
-  return { status: 'absent', caption };
+  const fileExists = fs.existsSync(videoPath(id));
+  return {
+    status: 'blocked',
+    error: fileExists ? 'video_hash_mismatch' : 'video_not_available',
+    cleared: false,
+    caption,
+    clearance,
+  };
 }
 
 /** Summary list of all videos — used by GET /api/videos. */
-export function listAll() {
-  return VIDEO_IDS.map((id) => {
-    const ready = isReady(id);
-    return {
-      id,
-      ready,
-      status: ready ? 'ready' : (jobs[id] ? jobs[id].status : 'absent'),
-      url: ready ? '/videos/' + id + '.mp4' : null,
-      caption: captionFor(id),
-    };
-  });
+export function listAll(catalog = VIDEO_MEDIA_CATALOG) {
+  return VIDEO_IDS.filter(id => isReady(id, catalog)).map(id => ({
+    id,
+    ready: true,
+    cleared: true,
+    clearance: getVideoClearance(id, catalog),
+    status: 'ready',
+    url: '/videos/' + id + '.mp4',
+    caption: captionFor(id),
+  }));
 }
 
 /** How many videos are cached. */
-export function readyCount() { return VIDEO_IDS.filter(isReady).length; }
+export function readyCount(catalog = VIDEO_MEDIA_CATALOG) {
+  return VIDEO_IDS.filter(id => isReady(id, catalog)).length;
+}
 
 /** Return the absolute file path for streaming. */
 export function filePath(id) { return videoPath(id); }

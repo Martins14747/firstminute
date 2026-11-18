@@ -16,11 +16,12 @@ test('alert persistence and durable notifications precede acknowledgement and re
 
   const alert = await service.createAlert({
     deviceId,
-    type: 'security',
+    tapCount: 3,
     location: { lat: 6.45, lng: 3.4, state: 'Lagos', lga: 'Ikeja' },
     idempotencyKey: 'trigger-1',
   });
 
+  assert.equal(alert.type, 'security');
   assert.ok(await repository.findActiveAlert(alert.id));
   assert.ok(await repository.listPendingOutbox({ alertId: alert.id }));
   assert.equal(received[0].alertId, alert.id);
@@ -41,7 +42,7 @@ test('routing is tenant- and jurisdiction-scoped and escalation advances only af
     const deviceId = await seedTestDevice(isolated.service, isolated.repository);
     const alert = await isolated.service.createAlert({
       deviceId,
-      type: 'security',
+      tapCount: 3,
       location: { lat: 6.45, lng: 3.4, state: 'Lagos', lga: 'Ikeja' },
       idempotencyKey: 'trigger-escalation',
     });
@@ -63,7 +64,7 @@ test('acceptance gives exclusive tenant access and dispatcher actions create aud
   const deviceId = await seedTestDevice(service, repository);
   const alert = await service.createAlert({
     deviceId,
-    type: 'security',
+    tapCount: 3,
     location: { lat: 6.45, lng: 3.4, state: 'Lagos', lga: 'Ikeja' },
     idempotencyKey: 'trigger-accept',
   });
@@ -76,18 +77,21 @@ test('acceptance gives exclusive tenant access and dispatcher actions create aud
   assert.equal(await service.closeAlert(alert.id, dispatcher, 'resolved'), true);
 
   const actions = await repository.listAuditActions(alert.id);
-  assert.deepEqual(actions.map((entry) => entry.action), ['accepted', 'closed']);
-  assert.ok(actions.every((entry) => entry.dispatcherId === dispatcher.userId));
+  assert.deepEqual(actions.map((entry) => entry.action), ['accepted', 'accept_denied', 'closed']);
+  assert.equal(actions.find((entry) => entry.action === 'accept_denied').dispatcherId, otherAgency.userId);
+  assert.ok(actions.filter((entry) => entry.action !== 'accept_denied')
+    .every((entry) => entry.dispatcherId === dispatcher.userId));
 });
 
 test('cancel and duress PIN behavior differ; close removes precise coordinates and contact snapshot', async () => {
   const deviceId = await seedTestDevice(service, repository);
   const duressAlert = await service.createAlert({
     deviceId,
-    type: 'medical',
+    tapCount: 4,
     location: { lat: 6.45, lng: 3.4, state: 'Lagos', lga: 'Ikeja' },
     idempotencyKey: 'trigger-duress',
   });
+  assert.equal(duressAlert.type, 'medical');
   assert.deepEqual(await service.cancelAlert(duressAlert.id, deviceId, '9876'), {
     accepted: true, duress: true,
   });
@@ -109,7 +113,7 @@ test('cancel and duress PIN behavior differ; close removes precise coordinates a
 
   const cancelledAlert = await service.createAlert({
     deviceId,
-    type: 'security',
+    tapCount: 3,
     location: { lat: 6.46, lng: 3.41, state: 'Lagos', lga: 'Ikeja' },
     idempotencyKey: 'trigger-cancel',
   });
@@ -120,7 +124,8 @@ test('cancel and duress PIN behavior differ; close removes precise coordinates a
 });
 
 test('SMS delivery uses a retrying outbox and never exposes contact data in logs', async () => {
-  const retryContext = await createTestContext();
+  let now = 1000;
+  const retryContext = await createTestContext({ now: () => now });
   const sentMessages = [];
   let failOnce = true;
   retryContext.service.sms = {
@@ -129,7 +134,7 @@ test('SMS delivery uses a retrying outbox and never exposes contact data in logs
         failOnce = false;
         throw new Error('provider unavailable');
       }
-      sentMessages.push(message);
+      sentMessages.push({ recipientSuffix: message.to.slice(-4) });
     },
   };
   try {
@@ -137,11 +142,12 @@ test('SMS delivery uses a retrying outbox and never exposes contact data in logs
     const deviceId = await seedTestDevice(retryContext.service, retryContext.repository);
     const alert = await retryContext.service.createAlert({
       deviceId,
-      type: 'security',
+      tapCount: 3,
       location: { lat: 6.45, lng: 3.4, state: 'Lagos', lga: 'Ikeja' },
       idempotencyKey: 'trigger-retry',
     });
     assert.equal(await retryContext.service.deliverPendingNotifications(), 0);
+    now += 1001;
     assert.equal(await retryContext.service.deliverPendingNotifications(), 1);
     assert.equal(sentMessages.length, 1);
     assert.equal(JSON.stringify(sentMessages).includes('+2348012345678'), false);

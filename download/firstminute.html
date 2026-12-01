@@ -3,11 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<meta name="theme-color" content="#A8E6DC">
+<meta name="theme-color" content="#0B0A0C">
 <meta name="description" content="FirstMinute — emergency first-aid guidance for everyday Nigerians. Step-by-step instructions, CPR assistant, hospital finder and incident reporting.">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <title>FirstMinute — Emergency First Aid</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@6.19.0/dist/maplibre-gl.css">
 <style>
 /* ============================================================
    FirstMinute — Glassmorphism Healthcare UI
@@ -17,43 +18,52 @@
 
 /* ============ DESIGN TOKENS ============ */
 :root{
-  /* Brand — teal primary, coral emergency */
-  --teal:#14B8A6; --teal-dark:#0D9488; --teal-soft:#E0F5F2; --teal-glow:rgba(20,184,166,.25);
-  --coral:#F26D5F; --coral-dark:#E85A4F; --coral-soft:#FFE7E2; --coral-glow:rgba(242,109,95,.28);
-  --emerald:#10B981; --emerald-soft:#D1FAE5;
+  /* ============================================================
+     HorizonX UI/UX Theme — Soft Blue Neo-Glassmorphism
+     Cobalt primary · Royal navy accents · Coral emergency ·
+     Frosted white glass cards · Soft diffuse shadows · Pill buttons
+     ============================================================ */
+  --teal:#3B82F6; --teal-dark:#1E3A8A; --teal-soft:#EFF6FF; --teal-glow:rgba(59,130,246,.28);
+  --coral:#EF4444; --coral-dark:#DC2626; --coral-soft:#FEF2F2; --coral-glow:rgba(239,68,68,.28);
+  --emerald:#10B981; --emerald-soft:#E8F8F0;
   --azure:#3B82F6; --azure-soft:#DBEAFE;
   --purple:#8B5CF6; --purple-soft:#EDE4FF;
-  /* "warn" severity uses a warm coral tint (not a separate amber hue) to stay in the 2-color system */
-  --warn:#F59E6B; --warn-dark:#D97757; --warn-soft:#FFEDD8;
+  --warn:#F59E0B; --warn-dark:#D97706; --warn-soft:#FEF3C7;
 
-  /* Page gradient — cool mint-dominant, with a soft coral wash bottom-right */
-  --grad-from:#6FD3CC;
-  --grad-mid1:#A8E6DC;
-  --grad-mid2:#C9EDE6;
-  --grad-to:#FBC7A4;
+  /* HorizonX soft blue atmospheric gradient */
+  --grad-from:#93C5FD;
+  --grad-mid1:#BFDBFE;
+  --grad-mid2:#DBEAFE;
+  --grad-to:#E0E7FF;
 
-  /* Neutrals — light, warm */
-  --bg:#F7FBFA;
-  --surface:#FFFFFF;          /* solid card */
-  --glass:rgba(255,255,255,.72);  /* frosted glass card — readable */
-  --glass-strong:rgba(255,255,255,.88);
-  --glass-border:rgba(255,255,255,.85);
-  --ink:#1F2937;              /* dark charcoal headings */
-  --ink-2:#374151;
-  --muted:#6B7280;            /* medium gray body */
-  --muted-2:#9CA3AF;
-  --line:rgba(31,41,55,.08);
-  --line-strong:rgba(31,41,55,.14);
+  /* HorizonX Brand & Glass Tokens */
+  --hx-navy:#1E3A8A;
+  --hx-navy-dark:#172554;
+  --hx-blue:#3B82F6;
+  --hx-blue-grad:linear-gradient(135deg, #4477F3 0%, #2A56E0 100%);
 
-  /* Shadows — soft, diffuse, slightly tinted */
-  --shadow-sm:0 2px 8px rgba(20,60,60,.06);
-  --shadow-md:0 8px 24px rgba(20,60,60,.08), 0 2px 6px rgba(20,60,60,.04);
-  --shadow-lg:0 16px 40px rgba(20,60,60,.12), 0 6px 14px rgba(20,60,60,.06);
-  --shadow-teal:0 10px 28px rgba(20,184,166,.32);
-  --shadow-coral:0 10px 28px rgba(242,109,95,.32);
+  /* Neutrals */
+  --bg:#EEF5FC;
+  --surface:#FFFFFF;
+  --glass:rgba(255,255,255,.76);
+  --glass-strong:rgba(255,255,255,.90);
+  --glass-border:rgba(255,255,255,.82);
+  --ink:#182549;
+  --ink-2:#2B3E68;
+  --muted:#64748B;
+  --muted-2:#94A3B8;
+  --line:rgba(30,58,138,.08);
+  --line-strong:rgba(30,58,138,.14);
+
+  /* Diffuse HorizonX Shadows */
+  --shadow-sm:0 4px 12px rgba(30,58,138,.05);
+  --shadow-md:0 10px 30px rgba(30,58,138,.08), 0 2px 8px rgba(30,58,138,.04);
+  --shadow-lg:0 18px 45px rgba(30,58,138,.12), 0 6px 16px rgba(30,58,138,.06);
+  --shadow-teal:0 10px 28px rgba(59,130,246,.32);
+  --shadow-coral:0 10px 28px rgba(239,68,68,.30);
 
   /* Radii */
-  --r-sm:10px; --r-md:14px; --r-lg:20px; --r-xl:28px; --r-2xl:32px; --r-pill:999px;
+  --r-sm:10px; --r-md:14px; --r-lg:18px; --r-xl:26px; --r-2xl:32px; --r-pill:999px;
 
   /* Layout */
   --maxw:480px;
@@ -72,11 +82,12 @@ body{
   -webkit-font-smoothing:antialiased; -moz-osx-font-smoothing:grayscale;
   text-rendering:optimizeLegibility;
   min-height:100vh;
-  /* Soft diagonal mint→coral gradient like the reference (mint-dominant) */
+  /* HorizonX soft blue atmospheric gradient */
   background:
-    radial-gradient(120% 80% at 0% 0%, var(--grad-from) 0%, var(--grad-mid1) 30%, transparent 58%),
-    radial-gradient(100% 70% at 100% 100%, var(--grad-to) 0%, rgba(252,199,164,.5) 30%, transparent 60%),
-    linear-gradient(160deg, #E8F8F5 0%, #EEF8F4 55%, #F7EFE8 100%);
+    radial-gradient(100% 70% at 85% 15%, rgba(195, 225, 255, 0.75) 0%, transparent 60%),
+    radial-gradient(100% 80% at 15% 10%, rgba(215, 230, 255, 0.85) 0%, transparent 55%),
+    radial-gradient(90% 90% at 50% 90%, rgba(220, 235, 255, 0.65) 0%, transparent 60%),
+    linear-gradient(175deg, #EBF3FC 0%, #E3EDF9 50%, #DCE7F5 100%);
   background-attachment:fixed;
   padding-bottom:calc(96px + env(safe-area-inset-bottom));
   overflow-x:hidden;
@@ -100,10 +111,11 @@ b{ font-weight:600; }
 .header{
   position:sticky; top:0; z-index:40;
   padding:10px 16px 12px;
-  backdrop-filter:saturate(180%) blur(18px);
-  -webkit-backdrop-filter:saturate(180%) blur(18px);
-  background:rgba(255,255,255,.55);
-  border-bottom:1px solid rgba(255,255,255,.5);
+  backdrop-filter:saturate(180%) blur(20px);
+  -webkit-backdrop-filter:saturate(180%) blur(20px);
+  background:rgba(255,255,255,.78);
+  border-bottom:1px solid rgba(255,255,255,.82);
+  box-shadow:var(--shadow-sm);
 }
 .header .row{ display:flex; align-items:center; gap:10px; min-height:42px; }
 .icon-btn{
@@ -119,9 +131,9 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 .brand{ display:flex; align-items:center; gap:10px; }
 .brand .mark{
   width:38px; height:38px; border-radius:var(--r-pill);
-  background:linear-gradient(145deg,var(--teal),var(--teal-dark));
+  background:linear-gradient(135deg, #4477F3 0%, #1E3A8A 100%);
   display:grid; place-items:center; position:relative;
-  box-shadow:var(--shadow-teal);
+  box-shadow:0 6px 18px rgba(42, 86, 224, 0.35);
 }
 .brand .mark svg{ width:20px; height:20px; }
 .brand .mark .ping{
@@ -168,7 +180,7 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
   box-shadow:var(--shadow-md);
   position:relative; overflow:hidden;
 }
-.hero::after{ content:''; position:absolute; right:-40px; top:-40px; width:140px; height:140px; border-radius:50%; background:radial-gradient(circle, rgba(20,184,166,.18), transparent 70%); pointer-events:none; }
+.hero::after{ content:''; position:absolute; right:-40px; top:-40px; width:160px; height:160px; border-radius:50%; background:radial-gradient(circle, rgba(139,92,246,.17), rgba(20,184,166,.08) 42%, transparent 72%); pointer-events:none; }
 .hero h1{ font-size:26px; line-height:1.2; margin-bottom:6px; color:var(--ink); }
 .hero .sub{ font-size:13.5px; color:var(--muted); margin-bottom:16px; }
 .search{
@@ -183,8 +195,9 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 .search input::placeholder{ color:var(--muted-2); }
 .search .voice{
   width:48px; height:48px; border-radius:var(--r-pill); flex-shrink:0;
-  background:linear-gradient(145deg,var(--teal),var(--teal-dark));
+  background:linear-gradient(135deg, #4477F3 0%, #2A56E0 100%);
   color:#fff; display:grid; place-items:center; transition:transform var(--t-fast);
+  box-shadow:0 4px 14px rgba(42, 86, 224, 0.35);
 }
 .search .voice svg{ width:18px; height:18px; }
 .search .voice:active{ transform:scale(.9); }
@@ -216,6 +229,7 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 .quick .cpr .ico{ color:var(--coral); }
 .quick .cpr .ico{ background:linear-gradient(145deg, #fff, #FFF1EE); box-shadow:0 6px 14px rgba(242,109,95,.14), inset 0 -2px 4px rgba(242,109,95,.1); }
 .quick .quick-hosp .ico{ color:var(--teal); }
+.quick .quick-camera .ico{ color:var(--purple); background:linear-gradient(145deg,#fff,var(--purple-soft)); box-shadow:0 6px 14px rgba(139,92,246,.14), inset 0 -2px 4px rgba(139,92,246,.1); }
 .quick .lbl{ font-weight:700; font-size:15px; color:var(--ink); }
 .quick .desc{ font-size:11.5px; color:var(--muted); }
 
@@ -412,7 +426,7 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
   border:1px solid var(--glass-border); box-shadow:var(--shadow-md);
 }
 .hosp-toolbar h3{ font-size:19px; }
-.hosp-toolbar .sub{ font-size:13px; color:var(--muted); margin:4px 0 14px; }
+.hosp-toolbar .sub{ font-size:13px; color:var(--muted); margin:4px 0 10px; }
 .search-inline{ position:relative; display:flex; align-items:center; gap:8px; background:#fff; border-radius:var(--r-pill); padding:4px 6px 4px 16px; box-shadow:var(--shadow-sm); border:1px solid var(--line); margin-bottom:12px; }
 .search-inline .lead{ display:grid; place-items:center; color:var(--muted); }
 .search-inline .lead svg{ width:18px; height:18px; }
@@ -425,6 +439,12 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
   transition:all var(--t-fast);
 }
 .chip.active{ background:linear-gradient(145deg,var(--teal),var(--teal-dark)); color:#fff; border-color:var(--teal); box-shadow:var(--shadow-teal); }
+.hospital-map{ height:320px; margin:0 0 8px; overflow:hidden; border:1px solid var(--glass-border); border-radius:var(--r-xl); background:#EAF1F8; box-shadow:var(--shadow-md); }
+.hospital-map-status{ min-height:18px; margin:0 4px 14px; color:var(--muted); font-size:11px; }
+.hospital-map-marker{ width:30px; height:30px; border:2px solid #fff; border-radius:50%; background:#2563EB; box-shadow:0 2px 9px rgba(30,58,138,.4); cursor:pointer; }
+.hospital-map-marker::after{ content:""; display:block; width:8px; height:8px; margin:auto; border-radius:50%; background:#fff; }
+.maplibregl-popup-content{ color:#182549; font-family:inherit; font-size:13px; line-height:1.45; }
+.maplibregl-popup-content strong{ display:block; margin-bottom:2px; }
 .hosp-list{ display:flex; flex-direction:column; gap:10px; }
 .hosp{
   display:flex; align-items:center; gap:14px; padding:14px 16px; border-radius:var(--r-lg);
@@ -438,12 +458,13 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 .hosp .info h4{ font-size:14px; line-height:1.3; }
 .hosp .info .meta{ font-size:11.5px; color:var(--muted); margin-top:4px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
 .hosp .info .pill{ background:var(--teal-soft); color:var(--teal-dark); padding:2px 8px; border-radius:var(--r-pill); font-weight:600; font-size:10.5px; }
+.hosp .info .pill.closest{ background:#DBEAFE; color:#1D4ED8; }
 .hosp .acts{ display:flex; gap:8px; flex-shrink:0; }
 .hosp .act{ width:38px; height:38px; border-radius:50%; display:grid; place-items:center; transition:transform var(--t-fast); }
 .hosp .act:active{ transform:scale(.9); }
 .hosp .act svg{ width:18px; height:18px; }
 .hosp .act.call{ background:linear-gradient(145deg,var(--teal),var(--teal-dark)); color:#fff; box-shadow:var(--shadow-teal); }
-.hosp .act.map{ background:var(--azure-soft); color:var(--azure); }
+.hosp .act.map{ background:var(--azure-soft); color:var(--azure); border:0; cursor:pointer; }
 .empty{ text-align:center; padding:32px 16px; color:var(--muted); font-size:13px; display:flex; flex-direction:column; align-items:center; gap:10px; background:var(--glass); border-radius:var(--r-lg); border:1px solid var(--glass-border); }
 .empty svg{ width:36px; height:36px; opacity:.5; }
 
@@ -562,30 +583,124 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 .chat-send{ width:46px; height:46px; border-radius:50%; flex-shrink:0; background:linear-gradient(145deg,var(--teal),var(--teal-dark)); color:#fff; display:grid; place-items:center; box-shadow:var(--shadow-teal); transition:transform var(--t-fast); }
 .chat-send:active{ transform:scale(.9); }
 .chat-send:disabled{ opacity:.5; }
+#screen-doctor.active{
+  min-height:calc(100vh - 180px); border-radius:var(--r-xl); isolation:isolate; color:#F7F2EF;
+  background:radial-gradient(ellipse at 82% 0%,rgba(249,115,22,.20),transparent 38%),
+    radial-gradient(ellipse at 8% 35%,rgba(124,58,237,.11),transparent 34%),
+    linear-gradient(160deg,#19171D 0%,#111116 62%,#211710 100%);
+  box-shadow:0 24px 70px rgba(20,14,18,.18);
+}
+#screen-doctor.active h2,#screen-doctor.active h3{ color:#FFF9F5; }
+#screen-doctor .chat-intro{
+  background:rgba(34,31,37,.84); border-color:rgba(255,255,255,.09);
+  box-shadow:0 18px 44px rgba(0,0,0,.18);
+}
+#screen-doctor .chat-intro .avatar{
+  background:linear-gradient(145deg,#F97316,#C2410C);
+  box-shadow:0 8px 26px rgba(249,115,22,.3);
+}
+#screen-doctor .chat-intro .tag,#screen-doctor .chat-intro p,
+#screen-doctor .chat-preferences label,#screen-doctor .chat-preferences summary,
+#screen-doctor #doctorPreferencesStatus{ color:#C8C0C7; }
+#screen-doctor .chat-intro .tag .live{ background:#FB923C; box-shadow:0 0 12px rgba(251,146,60,.75); }
+#screen-doctor .chat-preferences,#screen-doctor .privacy-consent{
+  color:#F7F2EF; background:rgba(255,255,255,.055); border-color:rgba(255,255,255,.11);
+}
+#screen-doctor .chat-preferences input{
+  color:#FFF; background:#17151A; border-color:#4A4149;
+}
+#screen-doctor .chat-preferences .pref-actions button{
+  color:#F7F2EF; background:#29252C; border:1px solid #49414A;
+}
+#screen-doctor .privacy-consent p,#screen-doctor .privacy-ack{ color:#DDD5DC; }
+#screen-doctor .privacy-consent a,#screen-doctor .msg .bubble a{ color:#FDBA74; }
+#screen-doctor .privacy-consent .btn.primary{
+  color:#FFF; background:linear-gradient(135deg,#C2410C,#9A3412);
+}
+#screen-doctor .chat-status{ color:#FDBA74; }
+#screen-doctor .chat-status.error{ color:#FDA4AF; }
+#screen-doctor .chat-status.listening{ color:#FDBA74; }
+#screen-doctor .spinner{ border-color:rgba(251,146,60,.25); border-top-color:#FB923C; }
+#screen-doctor .msg .av{ color:#F7F2EF; background:#29252C; }
+#screen-doctor .msg.doctor .av{
+  color:#FFF; background:linear-gradient(145deg,#F97316,#C2410C);
+  box-shadow:0 5px 16px rgba(249,115,22,.22);
+}
+#screen-doctor .msg.doctor .bubble{
+  color:#F8F4F2; background:#26232A; border:1px solid rgba(255,255,255,.08);
+  box-shadow:0 8px 22px rgba(0,0,0,.14);
+}
+#screen-doctor .msg.user .bubble{
+  color:#FFF; background:linear-gradient(145deg,#C2410C,#9A3412);
+  box-shadow:0 8px 22px rgba(194,65,12,.2);
+}
+#screen-doctor .sugg{
+  color:#F4ECE7; background:rgba(38,34,40,.9); border-color:#49404A;
+}
+#screen-doctor .sugg:hover,#screen-doctor .sugg:focus-visible{
+  color:#FFF; background:#34251F; border-color:#F97316;
+}
+#screen-doctor .chips-prompt .chip{
+  color:#F4ECE7; background:#26232A; border-color:#49404A;
+}
+#screen-doctor .chips-prompt .chip:hover,#screen-doctor .chips-prompt .chip:focus-visible{
+  color:#FFF; background:#34251F; border-color:#F97316;
+}
+#screen-doctor .chat-input-wrap{
+  background:rgba(24,21,26,.94); border-color:rgba(255,255,255,.1);
+  box-shadow:0 -12px 36px rgba(0,0,0,.18);
+}
+#screen-doctor #chatInput{
+  color:#FFF; background:#242129; border-color:#4A4149;
+}
+#screen-doctor #chatInput::placeholder{ color:#B8AFB7; }
+#screen-doctor #chatInput:focus{ border-color:#F97316; box-shadow:0 0 0 4px rgba(249,115,22,.18); }
+#screen-doctor .chat-voice,#screen-doctor .chat-send{
+  width:46px; height:46px; flex-shrink:0; display:grid; place-items:center;
+  border-radius:50%; color:#FFF; background:linear-gradient(145deg,#C2410C,#9A3412);
+  box-shadow:0 6px 20px rgba(194,65,12,.24); transition:transform var(--t-fast),box-shadow var(--t-fast);
+}
+#screen-doctor .chat-voice svg,#screen-doctor .chat-send svg{ width:19px; height:19px; }
+#screen-doctor .chat-voice:active,#screen-doctor .chat-send:active{ transform:scale(.92); }
+#screen-doctor .chat-voice:disabled{ opacity:.48; box-shadow:none; }
+#screen-doctor .chat-voice.listening{
+  background:#F97316; box-shadow:0 0 0 5px rgba(249,115,22,.18),0 0 25px rgba(249,115,22,.48);
+  animation:voicePulse 1.4s ease-in-out infinite;
+}
+#screen-doctor .chat-send:disabled{ opacity:.48; box-shadow:none; }
+#screen-doctor :focus-visible{ outline-color:#FDBA74; }
+#screen-doctor.active ~ .nav .fab{
+  color:#FFF; background:linear-gradient(145deg,#F97316,#C2410C);
+  box-shadow:0 8px 28px rgba(249,115,22,.4);
+}
+@keyframes voicePulse{
+  0%,100%{ box-shadow:0 0 0 4px rgba(249,115,22,.16),0 0 18px rgba(249,115,22,.32); }
+  50%{ box-shadow:0 0 0 7px rgba(249,115,22,.08),0 0 25px rgba(249,115,22,.5); }
+}
 .chat-send svg{ width:20px; height:20px; }
 
 /* ============ BOTTOM NAV (floating, glass, center FAB) ============ */
 .nav{
-  position:fixed; bottom:calc(12px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
+  position:fixed; bottom:calc(14px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%);
   width:calc(100% - 24px); max-width:calc(var(--maxw) - 24px);
   display:flex; align-items:center; justify-content:space-around;
   padding:8px 12px; border-radius:var(--r-pill);
-  background:rgba(255,255,255,.78); backdrop-filter:blur(20px); -webkit-backdrop-filter:blur(20px);
-  border:1px solid var(--glass-border); box-shadow:var(--shadow-lg);
+  background:rgba(255,255,255,.86); backdrop-filter:blur(24px); -webkit-backdrop-filter:blur(24px);
+  border:1px solid rgba(255,255,255,.90); box-shadow:0 12px 36px rgba(30, 58, 138, 0.12), 0 2px 8px rgba(30, 58, 138, 0.04);
   z-index:36;
 }
-.nav button{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 10px; border-radius:var(--r-md); color:var(--muted); font-size:9.5px; font-weight:600; transition:color var(--t-fast), transform var(--t-fast); flex:1; }
-.nav button .ico{ display:grid; place-items:center; }
-.nav button .ico svg{ width:22px; height:22px; }
-.nav button.active{ color:var(--teal-dark); }
+.nav button{ display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 10px; border-radius:var(--r-pill); color:var(--muted); font-size:10px; font-weight:600; transition:all var(--t-fast) var(--ease); flex:1; cursor:pointer; }
+.nav button .ico{ display:grid; place-items:center; transition:transform var(--t-fast); }
+.nav button .ico svg{ width:22px; height:22px; stroke-width:2.2; }
+.nav button.active{ color:var(--teal-dark); font-weight:700; }
 .nav button.active .ico svg{ stroke:var(--teal); }
-.nav button:active{ transform:scale(.9); }
+.nav button:active{ transform:scale(.92); }
 /* Center FAB — Doctor (primary action) */
 .nav .fab{
-  flex:0 0 auto; width:54px; height:54px; margin-top:-26px; border-radius:50%;
-  background:linear-gradient(145deg,var(--teal),var(--teal-dark)); color:#fff;
-  display:grid; place-items:center; box-shadow:var(--shadow-teal);
-  border:4px solid rgba(255,255,255,.9);
+  flex:0 0 auto; width:52px; height:52px; margin-top:-24px; border-radius:50%;
+  background:linear-gradient(135deg, #4477F3 0%, #1E3A8A 100%); color:#fff;
+  display:grid; place-items:center; box-shadow:0 8px 24px rgba(42, 86, 224, 0.4);
+  border:3px solid rgba(255,255,255,.95);
 }
 .nav .fab svg{ width:24px; height:24px; }
 .nav .fab .lbl{ display:none; }
@@ -732,7 +847,7 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
   .toast{ bottom:24px; }
 
   /* Main content uses multi-column grids on wide canvas */
-  .grid{ grid-template-columns:repeat(4, 1fr); gap:16px; }
+  .grid{ grid-template-columns:repeat(3, 1fr); gap:16px; }
   .quick{ grid-template-columns:1fr 1fr 1fr 1fr; }
   /* quick currently has 2 items — keep 2 across but wider */
   .quick{ grid-template-columns:1fr 1fr; }
@@ -750,7 +865,7 @@ body.has-back .icon-btn.back{ opacity:1; pointer-events:auto; }
 /* ---- Large desktop (≥1440px): cap and centre, 4-col grids ---- */
 @media (min-width:1440px){
   :root{ --maxw:1280px; }
-  .grid{ grid-template-columns:repeat(4, 1fr); }
+  .grid{ grid-template-columns:repeat(3, 1fr); }
   .hosp-list{ grid-template-columns:1fr 1fr 1fr; }
 }
 
@@ -793,27 +908,64 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 .icon-btn{ width:48px; height:48px; }
 .btn,.nav button{ min-height:48px; }
 .sos .call{ min-height:48px; background:#A52E25; }
-.btn.primary,.search .voice,.nav .fab{ background:#0B6B62; }
+.btn.primary,.search .voice{ background:#0B6B62; }
+.nav .fab{ background:linear-gradient(145deg,#B982F3,#8B5CF6); box-shadow:0 10px 26px rgba(139,92,246,.32); }
 .btn.coral{ background:#A52E25; }
 .btn.success{ background:#047857; }
 .btn.warn{ background:#7C351B; }
 .quick-emergency-grid{ display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.sos-launch{ display:flex; align-items:center; justify-content:space-between; gap:16px; margin:16px 0; padding:16px; border:2px solid #A52E25; border-radius:var(--r-lg); background:#FFF5F4; }
-.sos-launch h2{ margin:0 0 4px; font-size:18px; color:#7A1B15; }
-.sos-launch p{ margin:0; color:#344054; }
-.sos-launch-button{ display:inline-flex; min-height:48px; align-items:center; justify-content:center; padding:10px 20px; border-radius:var(--r-pill); background:#A52E25; color:#fff; font-weight:800; white-space:nowrap; }
+.sos-launch{
+  display:flex; align-items:center; justify-content:space-between; gap:16px;
+  margin:16px 0; padding:18px; border:1px solid var(--glass-border);
+  border-radius:var(--r-xl); background:linear-gradient(120deg,rgba(255,255,255,.9),rgba(255,241,238,.82));
+  box-shadow:var(--shadow-md); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px);
+}
+.sos-launch h2{ margin:0 0 4px; font-size:18px; color:var(--ink); }
+.sos-launch p{ margin:0; color:var(--muted); }
+.sos-launch-button{
+  display:inline-flex; min-height:48px; align-items:center; justify-content:center;
+  padding:10px 20px; border-radius:var(--r-pill); background:#A52E25; color:#fff;
+  font-weight:800; white-space:nowrap; box-shadow:0 8px 20px rgba(165,46,37,.2);
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast);
+}
+.sos-launch-button:hover{ transform:translateY(-1px); box-shadow:0 10px 24px rgba(165,46,37,.26); }
+.sos-launch-button:active{ transform:scale(.97); }
 .quick-emergency{
   min-width:0; min-height:88px; padding:12px; display:flex; align-items:center; gap:10px;
-  text-align:left; background:#fff; color:#111827; border:2px solid #667085; border-radius:var(--r-lg);
-  box-shadow:var(--shadow-sm); font-weight:700; line-height:1.25;
+  text-align:left; background:var(--glass-strong); color:var(--ink);
+  border:1px solid var(--glass-border); border-radius:var(--r-xl);
+  box-shadow:var(--shadow-md); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+  font-weight:700; line-height:1.25;
+  transition:transform var(--t-fast) var(--ease),box-shadow var(--t-fast),background var(--t-fast);
 }
-.quick-emergency:active{ background:#E0F5F2; }
-.quick-emergency .tile-icon{ flex:0 0 42px; height:42px; display:grid; place-items:center; border-radius:12px; background:#E0F5F2; font-size:25px; }
+.quick-emergency:hover{ transform:translateY(-2px); box-shadow:var(--shadow-lg); }
+.quick-emergency:active{ transform:scale(.98); background:var(--teal-soft); }
+.quick-emergency .tile-icon{
+  flex:0 0 42px; height:42px; display:grid; place-items:center; border-radius:14px;
+  background:linear-gradient(145deg,#fff,#E8F7F4); box-shadow:0 4px 12px rgba(20,60,60,.08);
+  font-size:25px;
+}
+.quick-emergency:nth-child(4n+1) .tile-icon,
+.quick-emergency:nth-child(4n+2) .tile-icon{ background:linear-gradient(145deg,#fff,#FFF0EC); }
+.quick-emergency:nth-child(4n+3) .tile-icon{ background:linear-gradient(145deg,#fff,#FFF1DF); }
 .quick-emergency .tile-label{ min-width:0; }
+@media (min-width:600px){
+  .quick-emergency-grid{ grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; }
+  .quick-emergency{ min-height:136px; padding:18px; flex-direction:column; align-items:flex-start; gap:14px; }
+  .quick-emergency .tile-icon{ flex-basis:54px; width:54px; height:54px; border-radius:18px; font-size:28px; }
+}
 .emergency-stepper{ padding:10px 0 24px; }
 .journey-status{ margin:8px 0; font-weight:700; color:#1F2937; }
-.journey-progress{ width:100%; height:12px; overflow:hidden; border-radius:8px; background:#D1D5DB; }
-.journey-progress span{ display:block; height:100%; background:#0B6B62; transition:width .18s ease; }
+.journey-progress{ width:100%; height:12px; overflow:visible; border-radius:8px; background:#D1D5DB; }
+.journey-progress span{
+  position:relative; display:block; height:100%; border-radius:8px;
+  background:linear-gradient(90deg,#C2410C,#F97316); transition:width .42s cubic-bezier(.2,.8,.2,1);
+}
+.journey-progress span::after{
+  content:""; position:absolute; top:50%; right:-8px; width:16px; height:16px; border:3px solid #FFF;
+  border-radius:50%; background:#F97316; transform:translateY(-50%);
+  box-shadow:0 0 0 4px rgba(249,115,22,.15),0 3px 8px rgba(124,45,18,.25);
+}
 .guidance-step{
   min-height:190px; margin:16px 0; padding:20px; border:2px solid #475467; border-radius:var(--r-lg);
   background:#fff; color:#111827;
@@ -852,6 +1004,173 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 @media (prefers-reduced-motion:reduce){
   html{ scroll-behavior:auto !important; }
   .journey-progress span{ transition:none; }
+  .journey-progress span::after{ box-shadow:0 0 0 2px rgba(249,115,22,.15); }
+  #screen-doctor .chat-voice.listening{ animation:none; }
+}
+
+/* App-wide dark ember design system. */
+:root{
+  --teal:#FB923C; --teal-dark:#C2410C; --teal-soft:rgba(249,115,22,.14); --teal-glow:rgba(249,115,22,.26);
+  --coral:#F87171; --coral-dark:#FDA4AF; --coral-soft:rgba(248,113,113,.14); --coral-glow:rgba(248,113,113,.22);
+  --emerald:#34D399; --emerald-soft:rgba(52,211,153,.14);
+  --azure:#60A5FA; --azure-soft:rgba(96,165,250,.15);
+  --purple:#FB923C; --purple-soft:rgba(249,115,22,.15);
+  --warn:#FBBF24; --warn-dark:#FCD34D; --warn-soft:rgba(251,191,36,.14);
+  --bg:#0B0A0C; --surface:#1B191D; --glass:rgba(28,26,30,.86); --glass-strong:rgba(34,31,36,.96);
+  --glass-border:rgba(255,255,255,.10); --ink:#F8F4F1; --ink-2:#E4DAD4;
+  --muted:#B7AAA3; --muted-2:#9D918B; --line:rgba(255,255,255,.08); --line-strong:rgba(255,255,255,.17);
+  --shadow-sm:0 5px 16px rgba(0,0,0,.18);
+  --shadow-md:0 12px 30px rgba(0,0,0,.22);
+  --shadow-lg:0 20px 46px rgba(0,0,0,.28);
+  --shadow-teal:0 8px 25px rgba(249,115,22,.28);
+  --shadow-coral:0 8px 25px rgba(248,113,113,.24);
+}
+body{
+  color:var(--ink);
+  background:
+    radial-gradient(70% 44% at 86% 0%,rgba(194,65,12,.20),transparent 75%),
+    radial-gradient(54% 36% at 6% 14%,rgba(249,115,22,.11),transparent 80%),
+    linear-gradient(160deg,#0B0A0C 0%,#151216 52%,#0B0A0C 100%);
+  background-attachment:fixed;
+}
+.app{ background:rgba(16,14,17,.88); }
+.header{ background:rgba(14,13,16,.82); border-color:var(--line); }
+.header .title{ color:var(--ink-2); background:rgba(255,255,255,.06); border-color:var(--line-strong); }
+.icon-btn{ color:#FDBA74; background:rgba(249,115,22,.13); }
+.brand .mark{ background:linear-gradient(145deg,#FB923C,#C2410C); box-shadow:0 8px 26px rgba(249,115,22,.3); }
+.brand .mark .ping{ background:#FB923C; }
+.sos{ background:rgba(28,26,30,.88); border-color:var(--line-strong); box-shadow:var(--shadow-sm); }
+.sos::before{ background:radial-gradient(circle,rgba(248,113,113,.2),transparent 70%); }
+.sos .nums b{ color:#FDA4AF; }
+.sos .call{ background:linear-gradient(145deg,#D94135,#A52E25); box-shadow:var(--shadow-coral); }
+.hero,.detail-hero,.form-card,.hosp-toolbar,.quick > a,.card,.quick-emergency,.disclaimer,.step,.callout,.hosp,.empty,.rem,.cam-analysis{
+  background:var(--glass); border-color:var(--glass-border); box-shadow:var(--shadow-md);
+}
+.hero::after{ background:radial-gradient(circle,rgba(249,115,22,.2),rgba(194,65,12,.08) 42%,transparent 72%); }
+.hero h1,.section,.quick .lbl,.card .name,.detail-hero h2,.form-card h3,.hosp-toolbar h3,.hosp .info h4,.cpr-stage .phase{
+  color:var(--ink);
+}
+.hero .sub,.quick .desc,.section .count,.disclaimer,.form-card .sub,.hosp-toolbar .sub,.hosp .dist .lbl,.hosp .info .meta,.empty{
+  color:var(--muted);
+}
+.search,.search-inline{ background:#211E22; border-color:var(--line-strong); box-shadow:var(--shadow-sm); }
+.search .lead,.search-inline .lead{ color:var(--muted); }
+.search input,.search-inline input{ color:var(--ink); }
+.search input::placeholder,.search-inline input::placeholder{ color:var(--muted-2); }
+.search .voice,.btn.primary,.hosp .act.call,.chip.active{
+  color:#FFF; background:linear-gradient(145deg,#FB923C,#C2410C); border-color:#FB923C; box-shadow:var(--shadow-teal);
+}
+.sos-launch{ background:linear-gradient(125deg,rgba(38,31,31,.96),rgba(35,25,22,.9)); border-color:rgba(251,146,60,.2); }
+.sos-launch h2{ color:var(--ink); }
+.sos-launch p{ color:var(--muted); }
+.sos-launch-button{ background:linear-gradient(145deg,#FB923C,#C2410C); box-shadow:var(--shadow-teal); }
+.quick .ico,.card .ico,.detail-hero .ico{
+  color:#FDBA74; background:linear-gradient(145deg,#302A2B,#1C191D); box-shadow:0 6px 16px rgba(0,0,0,.22);
+}
+.quick .cpr .ico,.card.severe .ico,.detail-hero.severe .ico{
+  color:#FDA4AF; background:linear-gradient(145deg,#382124,#21171B);
+}
+.quick .quick-camera .ico,.quick .quick-hosp .ico{ color:#FDBA74; background:linear-gradient(145deg,#342821,#211B1B); }
+.quick-emergency{ color:var(--ink); }
+.quick-emergency .tile-icon{
+  color:#FDBA74; background:linear-gradient(145deg,#3A2820,#21191A); box-shadow:0 5px 16px rgba(0,0,0,.2);
+}
+.quick-emergency:nth-child(4n+1) .tile-icon,.quick-emergency:nth-child(4n+2) .tile-icon,
+.quick-emergency:nth-child(4n+3) .tile-icon{ background:linear-gradient(145deg,#3A2820,#21191A); }
+.quick-emergency:active{ background:#2A211E; }
+.card.severe .tag,.card.warn .tag{ color:#FDBA74; }
+.card.severe .tag .dot{ background:#F87171; }
+.card.warn .tag .dot{ background:#FBBF24; }
+.detail-hero{ background:linear-gradient(145deg,rgba(34,30,34,.96),rgba(25,21,24,.92)); }
+.detail-hero.warn .ico{ color:#FCD34D; }
+.sev-pill.high{ color:#FDA4AF; background:rgba(248,113,113,.14); }
+.sev-pill.med{ color:#FCD34D; background:rgba(251,191,36,.14); }
+.sev-pill.low{ color:#6EE7B7; background:rgba(52,211,153,.14); }
+.callout.info .ci{ color:#FDBA74; background:rgba(249,115,22,.15); }
+.callout.danger{ background:linear-gradient(135deg,rgba(127,29,29,.28),rgba(50,24,27,.84)); border-color:rgba(248,113,113,.25); }
+.callout.danger .ci{ color:#FDA4AF; background:rgba(248,113,113,.15); }
+.callout.warn .ci{ color:#FCD34D; background:rgba(251,191,36,.15); }
+.callout.success .ci{ color:#6EE7B7; background:rgba(52,211,153,.15); }
+.callout .body,.callout .body b{ color:var(--ink-2); }
+.btn.coral{ color:#FFF; background:linear-gradient(145deg,#D94135,#A52E25); box-shadow:var(--shadow-coral); }
+.btn.success{ color:#FFF; background:linear-gradient(145deg,#059669,#047857); }
+.btn.warn{ color:#21160B; background:linear-gradient(145deg,#FBBF24,#D97706); }
+.btn.outline{ color:var(--ink-2); background:rgba(255,255,255,.055); border-color:var(--line-strong); }
+.btn.ghost{ color:var(--muted); }
+.step .num{ background:linear-gradient(145deg,#FB923C,#C2410C); box-shadow:var(--shadow-teal); }
+.step .body b{ color:var(--ink); }
+.step .body .d{ color:var(--muted); }
+.step .check{ border-color:var(--line-strong); }
+.step.done{ opacity:.78; }
+.step.done .num,.step.done .check{ background:#047857; border-color:#047857; }
+.alt{ background:rgba(251,191,36,.11); border-color:rgba(251,191,36,.2); }
+.alt .ai{ color:#FCD34D; background:rgba(251,191,36,.13); }
+.alt .need{ color:#FCD34D; }
+.alt .use{ color:var(--ink-2); }
+.video-btn{ background:linear-gradient(135deg,rgba(249,115,22,.14),rgba(35,27,27,.78)); border-color:rgba(249,115,22,.25); }
+.video-btn .play-ico{ background:linear-gradient(145deg,#FB923C,#C2410C); box-shadow:var(--shadow-teal); }
+.video-btn .txt .t{ color:var(--ink); }
+.video-btn .txt .s{ color:var(--muted); }
+.video-btn .badge{ background:#C2410C; }
+.field label{ color:var(--ink-2); }
+.field input,.field textarea,.field select,.chat-preferences input{
+  color:var(--ink); background:#211E22; border-color:var(--line-strong);
+}
+.field input::placeholder,.field textarea::placeholder,.field select:invalid{ color:var(--muted-2); }
+.field input:focus,.field textarea:focus,.field select:focus{ border-color:#FB923C; box-shadow:0 0 0 4px var(--teal-glow); }
+.field select option{ color:var(--ink); background:#211E22; }
+.sev-picker span{ color:var(--ink-2); background:rgba(255,255,255,.045); border-color:var(--line-strong); }
+.sev-picker input:checked + span{ color:#FFF; background:#C2410C; border-color:#FB923C; }
+.report-preview{ color:var(--ink-2); background:#171519; border-color:var(--line-strong); }
+.chip{ color:var(--ink-2); background:rgba(255,255,255,.055); border-color:var(--line-strong); }
+.chip.active{ color:#FFF; }
+.hosp .dist .km{ color:#FDBA74; }
+.hosp .info .pill{ color:#FDBA74; background:rgba(249,115,22,.14); }
+.hosp .act.map{ color:#93C5FD; background:rgba(96,165,250,.14); }
+.empty{ border-color:var(--line-strong); }
+.cpr-stage{ color:var(--ink); background:linear-gradient(155deg,#301D21,#171418 72%); border-color:rgba(248,113,113,.18); }
+.cpr-stage::before{ background:radial-gradient(circle at 50% 30%,rgba(248,113,113,.15),transparent 60%); }
+.cpr-stage .phase{ color:var(--ink); }
+.cpr-stage .bpm{ color:var(--muted); }
+.cpr-stage .bpm b{ color:#FDA4AF; }
+.cpr-meta .cell{ background:rgba(255,255,255,.055); border-color:var(--line-strong); }
+.cpr-meta .v{ color:var(--ink); }
+.cpr-meta .l{ color:var(--muted); }
+.cpr-controls .btn.primary{ background:linear-gradient(145deg,#D94135,#A52E25); box-shadow:var(--shadow-coral); }
+.cam-capture{ background:#F8F4F1; border-color:#F87171; }
+.cam-analysis h4 svg,.cam-analysis.loading h4{ color:#FDBA74; }
+.cam-analysis .body{ color:var(--ink-2); }
+.rem .info .when{ color:var(--muted); }
+.rem .del{ color:#FDA4AF; background:rgba(248,113,113,.14); }
+.journey-status{ color:var(--ink); }
+.journey-progress{ background:#302B30; }
+.guidance-step{ color:#F8F4F1; background:#1C191D; border-color:#5B463E; }
+.guidance-step h3{ color:#FFF9F5; }
+.guidance-step .step-rationale{ color:#D2C6C0; }
+.emergency-call-floating{ background:linear-gradient(145deg,#D94135,#A52E25); }
+#screen-doctor.active{ min-height:0; border-radius:0; background:transparent; box-shadow:none; isolation:auto; }
+.nav{ background:rgba(18,16,19,.92); border-color:var(--line-strong); box-shadow:var(--shadow-lg); }
+.nav button{ color:var(--muted); }
+.nav button.active{ color:#FDBA74; background:rgba(249,115,22,.1); }
+.nav button.active .ico svg{ stroke:#FB923C; }
+.nav .fab{ color:#FFF; background:linear-gradient(145deg,#FB923C,#C2410C); border-color:#292126; box-shadow:0 8px 28px rgba(249,115,22,.35); }
+#screen-doctor.active ~ .nav .fab{ color:#FFF; background:linear-gradient(145deg,#FB923C,#C2410C); }
+.video-overlay{ background:rgba(5,4,6,.76); }
+.video-modal{ background:#171519; }
+.video-modal .head,.video-modal .foot{ background:#100F12; }
+.video-modal .head .ic{ color:#FDBA74; background:rgba(249,115,22,.17); }
+.video-modal .gen-state{ background:linear-gradient(160deg,#C2410C,#6B2717); }
+.video-modal .foot .cap svg{ color:#FDBA74; }
+.video-modal .foot .retry{ color:#FFF; background:#C2410C; }
+.toast{ color:#FFF; background:rgba(24,21,25,.97); border:1px solid var(--line-strong); }
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{
+  outline:3px solid #FDBA74; outline-offset:3px;
+}
+@media (min-width:1024px){
+  .app{ background:rgba(16,14,17,.92); border:1px solid rgba(255,255,255,.055); }
+  .nav{ background:rgba(18,16,19,.96); border-right-color:var(--line-strong); }
+  .nav button.active{ background:rgba(249,115,22,.13); }
+  .header{ background:rgba(14,13,16,.91); }
 }
 </style>
 </head>
@@ -927,17 +1246,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     <a class="quick-hosp" href="#" data-action="go-hospitals">
       <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/><path d="M9 9v.01M9 12v.01M9 15v.01M9 18v.01"/></svg></div>
       <div class="lbl">Find Hospital</div>
-      <div class="desc">30 Nigerian centres</div>
+      <div class="desc">38 Nigerian hospitals</div>
     </a>
     <a class="quick-camera" href="#" data-action="go-camera">
       <div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg></div>
       <div class="lbl">Camera Aid</div>
-      <div class="desc">Capture an injury on this device</div>
+      <div class="desc">Capture and review a medical concern</div>
     </a>
   </div>
-
-  <div class="section">Emergency Categories <span class="count" id="catCount"></span></div>
-  <div class="grid" id="catGrid"></div>
 
   <div class="disclaimer">
     <b>Important</b>
@@ -955,7 +1271,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <main class="screen" id="screen-hospitals">
   <div class="hosp-toolbar">
     <h3>Find a Hospital</h3>
-    <div class="sub">Major Nigerian teaching hospitals & FMCs, sorted by distance from you.</div>
+    <div class="sub">Search these listed Nigerian hospitals or use your location to sort by straight-line distance. Additional mapped facility locations are from OpenStreetMap contributors.</div>
     <button class="btn primary" id="locateBtn">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>
       Use my location
@@ -966,10 +1282,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
     </div>
     <div class="chips" id="stateFilters"></div>
   </div>
+  <div id="hospitalMap" class="hospital-map" aria-label="Map of hospitals in Nigeria"></div>
+  <p id="hospitalMapStatus" class="hospital-map-status" role="status" aria-live="polite">Map tiles load when you open this screen. An internet connection is required.</p>
   <div class="hosp-list" id="hospitalList"></div>
   <div class="disclaimer">
     <b>Always call ahead</b>
-    Phone numbers and bed availability change. Ringing ahead lets the hospital prepare and tell you the fastest route. For life-threatening emergencies, dial 112 first.
+    Phone numbers and bed availability change. Ringing ahead lets the hospital prepare and tell you the fastest route. Added facilities may not have a verified phone number. Facility location data includes OpenStreetMap contributors, © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">ODbL</a>. For life-threatening emergencies, dial 112 first.
   </div>
 </main>
 
@@ -1012,12 +1330,25 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 <main class="screen" id="screen-camera">
   <div class="form-card">
     <h3>Camera Aid</h3>
-    <div class="sub">Frame a wound or burn to capture it for your incident report. The crosshair helps keep the camera steady and centred. Captured images stay on your device unless you choose AI analysis, which sends the image to FirstMinute's AI vision service for processing.</div>
+    <div class="sub">Capture a wound, burn, rash, swelling, eye or ear concern, or another visible medical feature. The crosshair helps keep the camera steady and centred. Captured images stay on your device unless you choose AI analysis, which sends the image to FirstMinute's AI vision service for processing.</div>
     <div class="form-card privacy-consent" id="cameraPrivacyNotice" role="region" aria-labelledby="cameraPrivacyTitle" hidden>
       <h3 id="cameraPrivacyTitle">Privacy before AI image analysis</h3>
-      <p>Your chat messages and recent chat context, or an image you choose to analyse, may be sent to the third-party AI provider configured by the service operator. Some eligible non-urgent queries may also go to MedlinePlus. FirstMinute does not save doctor chats or uploaded images on its server; chat stays in this page until it closes. Incidents and reminders you save are stored on the server for 90 and 30 days respectively. Delete them and local preferences from Reminders &gt; Delete my saved data. The provider's own retention terms also apply. Emergency guidance and calling 112 never require this consent.</p>
+      <p>Your chat messages and recent chat context, or an image you choose to analyse, may be sent to the third-party AI provider configured by the service operator. Some eligible non-urgent queries may also go to MedlinePlus. Voice input is optional and only starts after you tap the microphone; your browser's speech-recognition service may process audio to produce a transcript before that text is sent to the AI provider. FirstMinute does not save doctor chats or uploaded images on its server; chat stays in this page until it closes. Incidents and reminders you save are stored on the server for 90 and 30 days respectively. Delete them and local preferences from Reminders &gt; Delete my saved data. The provider's own retention terms also apply. Emergency guidance and calling 112 never require this consent.</p>
       <label class="privacy-ack"><input id="cameraPrivacyAck" type="checkbox"> <span>I have read this notice and consent to sending my chat messages or selected images for AI processing.</span></label>
       <button class="btn primary" id="cameraPrivacyAccept" type="button" disabled>Accept and continue</button>
+    </div>
+    <div class="field" style="margin-bottom:10px;">
+      <label for="camAnalysisType">What would you like to review?</label>
+      <select id="camAnalysisType">
+        <option value="general">General visible medical concern</option>
+        <option value="wound">Wound or injury</option>
+        <option value="burn">Burn or heat injury</option>
+        <option value="skin">Skin rash or colour change</option>
+        <option value="swelling">Swelling or lump</option>
+        <option value="eye">Eye concern</option>
+        <option value="ear">Ear concern</option>
+        <option value="other">Other visible concern</option>
+      </select>
     </div>
     <div class="cam-wrap" id="camWrap">
       <video id="camVideo" autoplay playsinline></video>
@@ -1037,7 +1368,7 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   </div>
   <div class="callout info">
     <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 8v4M12 16h.01"/><circle cx="12" cy="12" r="10"/></svg></span>
-    <div class="body"><b>How to frame a wound</b>1. If safe, gently remove clothing around the wound. 2. Hold the camera ~30 cm away, directly above. 3. Fill the white frame with the wound and a small margin of healthy skin. 4. Keep still; good light helps.</div>
+    <div class="body"><b>How to take a useful photo</b>1. Use bright, natural light and keep the camera steady. 2. Hold it about 30 cm away and fill the frame with the concern. 3. Include a little surrounding skin or a reference view when safe. 4. Do not touch or move an injured person merely to improve the photo.</div>
   </div>
   <div class="callout warn">
     <span class="ci"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/></svg></span>
@@ -1088,11 +1419,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
           <div class="tag"><span class="live"></span>AI on-site doctor</div>
         </div>
       </div>
-      <p>Chat about everyday topics or ask for first-aid help. In a life-threatening emergency, call 112 first. First-aid protocols are drafts pending clinical review.</p>
+      <p>Chat about everyday topics or ask for first-aid help. In a life-threatening emergency, call 112 first. Available first-aid guides show their reviewer and review date; they are not a substitute for professional care.</p>
       <div class="form-card privacy-consent" id="doctorPrivacyNotice" role="region" aria-labelledby="doctorPrivacyTitle" hidden>
         <h3 id="doctorPrivacyTitle">Privacy before your first AI chat</h3>
         <p>Your chat messages and recent chat context, or an image you choose to analyse, may be sent to the third-party AI provider configured by the service operator. Some eligible non-urgent queries may also go to MedlinePlus. FirstMinute does not save doctor chats or uploaded images on its server; chat stays in this page until it closes. Incidents and reminders you save are stored on the server for 90 and 30 days respectively. Delete them and local preferences from Reminders &gt; Delete my saved data. The provider's own retention terms also apply. Emergency guidance and calling 112 never require this consent.</p>
-        <label class="privacy-ack"><input id="doctorPrivacyAck" type="checkbox"> <span>I have read this notice and consent to sending my chat messages or selected images for AI processing.</span></label>
+        <label class="privacy-ack"><input id="doctorPrivacyAck" type="checkbox"> <span>I have read this notice and consent to sending my chat messages or selected images for AI processing. If I choose voice input, I understand my browser may process microphone audio to create a transcript.</span></label>
         <button class="btn primary" id="doctorPrivacyAccept" type="button" disabled>Accept and continue</button>
       </div>
       <details class="chat-preferences">
@@ -1120,8 +1451,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
   </div>
 
   <div class="chat-input-wrap">
-    <textarea id="chatInput" rows="1" placeholder="Ask a question or describe what’s happening…" autocomplete="off"></textarea>
-    <button class="chat-send" id="chatSend" aria-label="Send">
+    <button class="chat-voice" id="doctorVoiceBtn" type="button" aria-label="Speak your question" aria-pressed="false" aria-describedby="chatStatus" title="Voice input starts only after consent and a microphone tap">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+    </button>
+    <textarea id="chatInput" rows="1" placeholder="Ask, type, or speak your question…" autocomplete="off"></textarea>
+    <button class="chat-send" id="chatSend" type="button" aria-label="Send">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
     </button>
   </div>
@@ -1203,7 +1537,15 @@ const HOSPITALS = [
   {n:'University of Ilorin Teaching Hospital (UITH)', s:'Kwara', t:'112', p:'+2348033142000', lat:8.4846, lng:4.5428},
   {n:'Federal Medical Centre, Abeokuta', s:'Ogun', t:'112', p:'+2348033142100', lat:7.1610, lng:3.3425},
   {n:'Federal Medical Centre, Owo', s:'Ondo', t:'112', p:'+2348033142200', lat:7.1960, lng:5.5915},
-  {n:'Ekiti State University Teaching Hospital', s:'Ekiti', t:'112', p:'+2348033142300', lat:7.7187, lng:5.2564}
+  {n:'Ekiti State University Teaching Hospital', s:'Ekiti', t:'112', p:'+2348033142300', lat:7.7187, lng:5.2564},
+  {n:'Abubakar Tafawa Balewa University Teaching Hospital', s:'Bauchi', t:'', p:'', lat:10.3229189, lng:9.8313783},
+  {n:'Federal Teaching Hospital Abakaliki', s:'Ebonyi', t:'', p:'', lat:6.3210323, lng:8.0921466},
+  {n:'Benue State University Teaching Hospital', s:'Benue', t:'', p:'', lat:7.7261943, lng:8.5689914},
+  {n:'University of Calabar Teaching Hospital', s:'Cross River', t:'', p:'', lat:4.9553076, lng:8.3509878},
+  {n:'LAUTECH Teaching Hospital, Osogbo', s:'Osun', t:'', p:'', lat:7.7786176, lng:4.5514733},
+  {n:'Bowen University Teaching Hospital, Ogbomoso', s:'Oyo', t:'', p:'', lat:8.1359786, lng:4.2328378},
+  {n:'Modibbo Adama University Teaching Hospital', s:'Adamawa', t:'', p:'', lat:9.1945102, lng:12.4914788},
+  {n:'Federal Medical Centre, Umuahia', s:'Abia', t:'', p:'', lat:5.5193824, lng:7.4961292}
 ];
 /* ============ NAVIGATION ============ */
 const SCREENS = ['home','detail','hospitals','report','camera','reminders','doctor'];
@@ -1228,6 +1570,7 @@ function go(screen, ctx){
     else b.removeAttribute('aria-current');
   });
   window.scrollTo({top:0, behavior:'instant'});
+  if(screen === 'hospitals') ensureHospitalMap();
 }
 document.getElementById('backBtn').addEventListener('click', () => go('home'));
 
@@ -1240,10 +1583,6 @@ function toast(msg){
   toastTimer = setTimeout(()=>t.classList.remove('show'), 2400);
 }
 
-/* ============ CATEGORY GRID ============ */
-const catGrid = document.getElementById('catGrid');
-const catCount = document.getElementById('catCount');
-
 /* Cohesive line-icon set keyed by emergency id — replaces mixed emoji.
    Each returns an inline SVG so the whole catalogue looks unified. */
 const EM_ICON = {
@@ -1253,6 +1592,7 @@ const EM_ICON = {
   head:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="5"/><path d="M9 13a3 3 0 0 0 6 0"/><path d="M5 21c0-3 3-5 7-5s7 2 7 5"/><path d="M9 7h.01M15 7h.01"/></svg>',
   fracture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3 17 21"/><path d="M7 3l3 3M7 3 4 5M17 21l-3-3M17 21l3-2"/><path d="M10 6 4 9M14 15l6-3"/></svg>',
   poisoning:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/><path d="M8 14h8"/></svg>',
+  allergy:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 21 8v8l-9 5-9-5V8z"/><path d="M12 8v5M12 16h.01"/></svg>',
   snake:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/><path d="M3 14c3 0 3 4 6 4s3-4 6-4 3 4 6 4"/><circle cx="20" cy="6" r="1" fill="currentColor"/></svg>',
   scorpion: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8a4 4 0 0 1 8 0v6a2 2 0 0 0 4 0V8"/><path d="M4 8 2 6M12 8l2-2M16 8l3-2M16 14l3 2"/><circle cx="6" cy="20" r="1.5" fill="currentColor"/></svg>',
   choking:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6" r="3"/><path d="M8 14a4 4 0 0 1 8 0v6"/><path d="M7 18h10"/><path d="M9 10l-2 1M15 10l2 1"/></svg>',
@@ -1265,43 +1605,18 @@ function emIcon(id, size){
   return size ? `<div class="ico" style="width:${size}px;height:${size}px;">${svg}</div>` : `<div class="ico">${svg}</div>`;
 }
 
-function renderEmergencyCategories(){
-  catGrid.replaceChildren();
-  EMERGENCIES.forEach(e => {
-    const sevLabel = e.sev==='high'?'Life-threatening':(e.sev==='med'?'Urgent':'Take care');
-    const card = document.createElement('button');
-    card.className = 'card '+e.cls;
-    card.innerHTML = emIcon(e.id);
-    const name = document.createElement('div');
-    name.className = 'name';
-    name.textContent = e.name;
-    const severity = document.createElement('div');
-    severity.className = 'tag';
-    severity.innerHTML = '<span class="dot"></span>';
-    severity.append(document.createTextNode(sevLabel));
-    card.append(name, severity);
-    card.addEventListener('click', () => openEmergency(e.id));
-    catGrid.appendChild(card);
-  });
-  catCount.textContent = EMERGENCIES.length + ' total';
-}
-
 async function loadEmergencyCategories(){
-  catGrid.textContent = 'Loading emergency categories…';
   try{
     const response = await fetch('/api/emergencies');
     if(!response.ok) throw new Error('Emergency categories request failed: '+response.status);
     const result = await response.json();
     if(!Array.isArray(result.emergencies)) throw new Error('Emergency categories response is invalid.');
     EMERGENCIES = result.emergencies;
-    renderEmergencyCategories();
     repType.innerHTML = '<option value="">— select emergency type —</option>' +
       EMERGENCIES.map(e=>`<option value="${e.id}">${e.name}</option>`).join('') +
       '<option value="other">Other / not listed</option>';
   }catch(error){
     console.error('Unable to load emergency categories.', error);
-    catCount.textContent = '';
-    catGrid.textContent = 'Emergency guides are unavailable right now. Call 112 now or go to the nearest hospital. You are not alone; stay with the person if it is safe.';
   }
 }
 
@@ -1831,29 +2146,112 @@ const hospitalList = document.getElementById('hospitalList');
 const hospSearch = document.getElementById('hospSearch');
 const stateFilters = document.getElementById('stateFilters');
 let userLoc = null, activeState = 'All';
+let hospitalMap;
+let hospitalMapPromise;
+let hospitalMapLibrary;
+const hospitalMapMarkers = new Map();
+const hospitalMapStatus = document.getElementById('hospitalMapStatus');
+function updateHospitalMapMarkers(facilities){
+  if(!hospitalMap || !hospitalMapLibrary) return;
+  hospitalMapMarkers.forEach(marker => marker.remove());
+  hospitalMapMarkers.clear();
+  facilities.forEach(h => {
+    const markerElement = document.createElement('button');
+    markerElement.type = 'button';
+    markerElement.className = 'hospital-map-marker';
+    markerElement.setAttribute('aria-label', `Show ${h.n} on map`);
+    const popupContent = document.createElement('div');
+    const name = document.createElement('strong');
+    name.textContent = h.n;
+    const state = document.createElement('span');
+    state.textContent = `${h.s}, Nigeria${h.a ? ` · ${h.a}` : ''}`;
+    popupContent.append(name, state);
+    const marker = new hospitalMapLibrary.Marker({element:markerElement, anchor:'bottom'})
+      .setLngLat([h.lng, h.lat])
+      .setPopup(new hospitalMapLibrary.Popup({offset:20}).setDOMContent(popupContent))
+      .addTo(hospitalMap);
+    hospitalMapMarkers.set(`${h.lat},${h.lng}`, marker);
+  });
+}
+function ensureHospitalMap(){
+  if(hospitalMap){
+    requestAnimationFrame(() => hospitalMap.resize());
+    return Promise.resolve();
+  }
+  if(hospitalMapPromise) return hospitalMapPromise;
+  hospitalMapStatus.textContent = 'Loading hospital map…';
+  hospitalMapPromise = import('https://unpkg.com/maplibre-gl@6.19.0/dist/maplibre-gl.mjs').then(library => {
+    const {Map, NavigationControl, LngLatBounds} = library;
+    hospitalMapLibrary = library;
+    hospitalMap = new Map({
+      container:'hospitalMap',
+      style:'https://tiles.openfreemap.org/styles/liberty',
+      center:[8.6753, 9.082],
+      zoom:5,
+      attributionControl:true
+    });
+    hospitalMap.addControl(new NavigationControl({showCompass:false}), 'top-right');
+    updateHospitalMapMarkers(HOSPITALS);
+    hospitalMap.on('load', () => {
+      hospitalMap.resize();
+      const bounds = new LngLatBounds();
+      HOSPITALS.forEach(h => bounds.extend([h.lng, h.lat]));
+      hospitalMap.fitBounds(bounds, {padding:40, maxZoom:6});
+      hospitalMapStatus.textContent = 'Select a marker or “show on map” to view hospital details.';
+    });
+    hospitalMap.on('error', event => {
+      console.error('OpenFreeMap hospital map error:', event.error);
+      hospitalMapStatus.textContent = 'Some map data could not be loaded. The hospital list is still available.';
+    });
+  }).catch(error => {
+    console.error('Unable to load MapLibre for the hospital map:', error);
+    hospitalMapStatus.textContent = 'Map unavailable. Check your internet connection; the hospital list is still available.';
+    hospitalMapPromise = null;
+  });
+  return hospitalMapPromise;
+}
+hospitalList.addEventListener('click', async event => {
+  const button = event.target.closest('button[data-map-lat][data-map-lng]');
+  if(!button) return;
+  await ensureHospitalMap();
+  if(!hospitalMap) return;
+  const lat = Number(button.dataset.mapLat);
+  const lng = Number(button.dataset.mapLng);
+  hospitalMap.flyTo({center:[lng, lat], zoom:14});
+  const marker = hospitalMapMarkers.get(`${lat},${lng}`);
+  if(marker) marker.togglePopup();
+  document.getElementById('hospitalMap').scrollIntoView({behavior:'smooth', block:'center'});
+});
 function renderHospitals(){
   let list = HOSPITALS.slice();
   if(activeState!=='All') list = list.filter(h => h.s===activeState);
   const q = hospSearch.value.trim().toLowerCase();
   if(q) list = list.filter(h => h.n.toLowerCase().includes(q) || h.s.toLowerCase().includes(q));
   if(userLoc){
-    list.forEach(h => h._d = haversine(userLoc.lat, userLoc.lng, h.lat, h.lng));
+    list = list.map(h => ({...h, _d:haversine(userLoc.lat, userLoc.lng, h.lat, h.lng)}));
     list.sort((a,b)=>a._d-b._d);
   }
   if(!list.length){ hospitalList.innerHTML='<div class="empty"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4"/></svg>No hospitals match your search.</div>'; return; }
-  hospitalList.innerHTML = list.map(h => {
+  hospitalList.innerHTML = list.map((h,index) => {
     const dist = h._d!=null
-      ? `<div class="dist"><div class="km">${h._d.toFixed(0)}</div><div class="lbl">km</div></div>`
+      ? `<div class="dist"><div class="km">${h._d.toFixed(1)}</div><div class="lbl">km</div></div>`
       : `<div class="dist"><div class="km" style="font-size:13px;">${h.s}</div><div class="lbl">state</div></div>`;
+    const phone = String(h.p || '').replace(/\D/g,'');
+    const callAction = phone ? `<a class="act call" href="tel:${phone}" aria-label="Call ${escapeHtml(h.n)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>` : '';
     return `<div class="hosp">
       ${dist}
-      <div class="info"><h4>${h.n}</h4><div class="meta"><span class="pill">${h.s}</span> Emergency line ${h.t}</div></div>
+      <div class="info"><h4>${escapeHtml(h.n)}</h4><div class="meta"><span class="pill">${escapeHtml(h.s)}</span>${userLoc && index===0 ? '<span class="pill closest">Closest listed</span>' : ''}${h.t ? `<span>Emergency line ${escapeHtml(h.t)}</span>` : ''}</div>${h.a ? `<div class="meta">${escapeHtml(h.a)}</div>` : ''}</div>
       <div class="acts">
-        <a class="act call" href="tel:${h.p.replace(/\D/g,'')}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>
-        <a class="act map" href="https://www.google.com/maps/search/?api=1&query=${h.lat},${h.lng}" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.4-2.7A2 2 0 0 1 2.5 15.5V5.6a2 2 0 0 1 2.9-1.8L9 5.5M9 20V5.5M9 20l6-3M9 5.5l6-3M15 17V2.5M15 17l5.4-2.7A2 2 0 0 0 21.5 12.6V2.7a2 2 0 0 0-2.9-1.8L15 2.5"/></svg></a>
+        ${callAction}
+        <button class="act map" type="button" data-map-lat="${h.lat}" data-map-lng="${h.lng}" aria-label="Show ${escapeHtml(h.n)} on map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20l-5.4-2.7A2 2 0 0 1 2.5 15.5V5.6a2 2 0 0 1 2.9-1.8L9 5.5M9 20V5.5M9 20l6-3M9 5.5l6-3M15 17V2.5M15 17l5.4-2.7A2 2 0 0 0 21.5 12.6V2.7a2 2 0 0 0-2.9-1.8L15 2.5"/></svg></button>
       </div>
     </div>`;
   }).join('');
+}
+function escapeHtml(value){
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
+  })[character]);
 }
 function haversine(lat1,lng1,lat2,lng2){
   const R=6371, toRad=d=>d*Math.PI/180;
@@ -1865,19 +2263,23 @@ document.getElementById('locateBtn').addEventListener('click', () => {
   if(!navigator.geolocation){ toast('Location not supported on this device.'); return; }
   toast('Finding your location…');
   navigator.geolocation.getCurrentPosition(
-    pos => { userLoc = { lat:pos.coords.latitude, lng:pos.coords.longitude }; renderHospitals(); toast('Sorted by distance from you.'); },
+    pos => { userLoc = { lat:pos.coords.latitude, lng:pos.coords.longitude }; renderHospitals(); toast('Closest listed hospital shown first by straight-line distance.'); },
     () => toast('Location denied. Search by name or state.'),
     { timeout:10000, enableHighAccuracy:false }
   );
 });
 hospSearch.addEventListener('input', renderHospitals);
-const states = ['All', ...Array.from(new Set(HOSPITALS.map(h=>h.s))).sort()];
-stateFilters.innerHTML = states.map(s => `<button class="chip" data-state="${s}">${s}</button>`).join('');
+function renderStateFilters(){
+  const states = ['All', ...Array.from(new Set(HOSPITALS.map(h=>h.s).filter(Boolean))).sort()];
+  if(!states.includes(activeState)) activeState = 'All';
+  stateFilters.innerHTML = states.map(s => `<button class="chip" data-state="${escapeHtml(s)}">${escapeHtml(s)}</button>`).join('');
+}
 function setFilter(s){
   activeState = s;
-  document.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.state===s));
+  stateFilters.querySelectorAll('.chip').forEach(c => c.classList.toggle('active', c.dataset.state===s));
   renderHospitals();
 }
+renderStateFilters();
 setFilter('All');
 
 /* ============ REPORT ============ */
@@ -1959,7 +2361,7 @@ camCapture.addEventListener('click', () => {
   c.getContext('2d').drawImage(v, 0, 0, c.width, c.height);
   const url = c.toDataURL('image/jpeg', 0.8);
   window._lastCapturedImage = url;
-  camResult.innerHTML = `<img src="${url}" alt="Captured wound image"><div class="muted center" style="margin-top:8px;font-size:12px;">Saved on this device. Choosing AI analysis sends this image to FirstMinute's AI vision service for processing.</div>
+  camResult.innerHTML = `<img src="${url}" alt="Captured medical concern image"><div class="muted center" style="margin-top:8px;font-size:12px;">Saved on this device. Choosing AI analysis sends this image to FirstMinute's AI vision service for processing.</div>
     <button class="btn primary" id="camAnalyzeBtn" style="margin-top:10px;">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M5 5l3 3M2 12h4M5 19l3-3M12 22v-4M19 19l-3-3M22 12h-4M19 5l-3 3"/><circle cx="12" cy="12" r="3"/></svg>
       Analyse with AI vision
@@ -1973,31 +2375,43 @@ async function analyzeCapturedImage(){
   const img = window._lastCapturedImage;
   if(!img){ toast('No image to analyse.'); return; }
   if(!requireAiPrivacyConsent('cameraPrivacyNotice', 'cameraPrivacyAck')) return;
+  const analysisType = document.getElementById('camAnalysisType')?.value || 'general';
+  const analysisPrompts = {
+    general: 'Describe only clearly visible general medical features in this image.',
+    wound: 'Describe only clearly visible wound or injury features in this image.',
+    burn: 'Describe only clearly visible features of a possible burn or heat injury in this image.',
+    skin: 'Describe only clearly visible skin rash, colour change, texture, or mark features in this image.',
+    swelling: 'Describe only clearly visible swelling, lump, or asymmetry features in this image.',
+    eye: 'Describe only clearly visible eye-area features in this image.',
+    ear: 'Describe only clearly visible ear or ear-area features in this image.',
+    other: 'Describe only clearly visible features of this other medical concern.'
+  };
+  const question = analysisPrompts[analysisType] + ' Do not diagnose, assess severity, guess the cause, or give treatment instructions.';
   const box = document.getElementById('camAnalysis');
   const btn = document.getElementById('camAnalyzeBtn');
   if(!box) return;
   box.style.display = 'block';
   box.className = 'cam-analysis loading';
-  box.innerHTML = '<h4><span class="spinner" style="width:13px;height:13px;border:2px solid var(--azure);border-top-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;"></span> AI vision is analysing the image…</h4><div class="body">Analysing visible signs. This is not a diagnosis — a clinician must confirm.</div>';
+  box.innerHTML = '<h4><span class="spinner" style="width:13px;height:13px;border:2px solid var(--azure);border-top-color:transparent;border-radius:50%;display:inline-block;animation:spin .7s linear infinite;"></span> AI vision is reviewing the image…</h4><div class="body">Observing visible medical features. This is not a diagnosis — a clinician must confirm.</div>';
   if(btn){ btn.disabled = true; btn.style.opacity = .5; }
   const controller = new AbortController();
   const requestTimeout = setTimeout(() => controller.abort(), 50000);
   try{
     const res = await fetch('/api/analyze', {
       method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ image: img }),
+      body: JSON.stringify({ image: img, question }),
       signal: controller.signal
     });
     const data = await res.json();
     if(!res.ok) throw new Error(data.error || 'AI vision analysis is unavailable.');
     const desc = (data.description||'').trim();
-    if(!desc) throw new Error('AI vision returned no usable description. Retake a clearer photo or describe the injury yourself.');
+    if(!desc) throw new Error('AI vision returned no usable description. Retake a clearer photo or describe the concern yourself.');
     box.className = 'cam-analysis';
     box.innerHTML = `<h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg> AI visual description — verify it</h4><div class="body">${formatAnalysis(desc)}</div>
       <div class="field" style="margin-top:12px;">
         <label for="camDescription">Review and correct the description before continuing</label>
         <textarea id="camDescription" rows="4" maxlength="1200" aria-describedby="camVisionNote"></textarea>
-        <div class="muted" id="camVisionNote" style="font-size:12px;margin-top:6px;">A photo cannot show everything, and AI can misread it. If this does not match what you see, correct it or describe the injury yourself.</div>
+        <div class="muted" id="camVisionNote" style="font-size:12px;margin-top:6px;">A photo cannot show everything, and AI can misread it. If this does not match what you see, correct it or describe the concern yourself.</div>
       </div>
       <label class="vision-confirm"><input id="camDescriptionConfirmed" type="checkbox"> <span>I checked this description against the photo and corrected it if needed.</span></label>
       <div class="muted" style="font-size:12px;margin-top:8px;">If the person may be in immediate danger, call 112 now rather than waiting for image analysis.</div>
@@ -2022,8 +2436,8 @@ async function analyzeCapturedImage(){
       ? 'AI vision analysis timed out. Please try again with a clearer photo.'
       : String(err.message||err);
     const guidance = message === 'AI vision is not configured on this server'
-      ? 'Configure ZAI_BASE_URL and ZAI_API_KEY (or .z-ai-config) on the server and restart it. Until then, the AI Doctor can use a written description but cannot see this image.'
-      : 'You can still describe the injury to the AI Doctor.';
+      ? 'Configure GEMINI_API_KEY on the server and restart it. Until then, the AI Doctor can use a written description but cannot see this image.'
+      : 'You can still describe the concern to the AI Doctor.';
     box.innerHTML = '<h4 style="color:var(--crimson);"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg> Analysis unavailable</h4><div class="body"></div>';
     box.querySelector('.body').textContent = `${message}${/[.!?]$/.test(message) ? '' : '.'} ${guidance} If this is an emergency, call 112 now.`;
   }finally{
@@ -2185,6 +2599,7 @@ loadReminders();
 const chatMsgs = document.getElementById('chatMsgs');
 const chatInput = document.getElementById('chatInput');
 const chatSend = document.getElementById('chatSend');
+const doctorVoiceBtn = document.getElementById('doctorVoiceBtn');
 const chatStatus = document.getElementById('chatStatus');
 const chatSpinner = document.getElementById('chatSpinner');
 const chatStatusText = document.getElementById('chatStatusText');
@@ -2196,6 +2611,8 @@ const doctorPreferencesStatus = document.getElementById('doctorPreferencesStatus
 let doctorHistory = [];
 let doctorContext = '';
 let doctorBusy = false;
+let doctorRecognition = null;
+let doctorListening = false;
 let doctorPreferences = '';
 
 try{
@@ -2250,6 +2667,56 @@ function setChatStatus(state, text){
   chatStatusText.textContent = text;
 }
 
+const DoctorSpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+if(DoctorSpeechRecognition){
+  doctorRecognition = new DoctorSpeechRecognition();
+  doctorRecognition.lang = 'en-NG';
+  doctorRecognition.interimResults = false;
+  doctorRecognition.maxAlternatives = 1;
+  doctorRecognition.onresult = (event) => {
+    const spoken = event.results && event.results[0] && event.results[0][0]
+      ? event.results[0][0].transcript
+      : '';
+    if(typeof spoken !== 'string' || !spoken.trim()) return;
+    chatInput.value = [chatInput.value.trim(), spoken.trim()].filter(Boolean).join(' ');
+    chatInput.dispatchEvent(new Event('input'));
+    chatInput.focus();
+  };
+  doctorRecognition.onerror = (event) => {
+    const denied = event.error === 'not-allowed' || event.error === 'service-not-allowed';
+    setChatStatus('error', denied
+      ? 'Microphone access was denied. You can type instead.'
+      : 'Voice input is unavailable. You can type instead.');
+  };
+  doctorRecognition.onend = () => {
+    doctorListening = false;
+    doctorVoiceBtn.classList.remove('listening');
+    doctorVoiceBtn.setAttribute('aria-pressed', 'false');
+    if(chatStatus.classList.contains('listening')) setChatStatus('idle', '');
+  };
+}else{
+  doctorVoiceBtn.disabled = true;
+  doctorVoiceBtn.title = 'Voice input is not supported in this browser. You can type instead.';
+}
+doctorVoiceBtn.addEventListener('click', () => {
+  if(!doctorRecognition) return;
+  if(!requireAiPrivacyConsent('doctorPrivacyNotice', 'doctorPrivacyAck')) return;
+  if(doctorBusy) return;
+  if(doctorListening){
+    doctorRecognition.stop();
+    return;
+  }
+  try{
+    doctorRecognition.start();
+    doctorListening = true;
+    doctorVoiceBtn.classList.add('listening');
+    doctorVoiceBtn.setAttribute('aria-pressed', 'true');
+    setChatStatus('listening', 'Listening… tap the microphone again to stop.');
+  }catch{
+    setChatStatus('error', 'Could not start voice input. Check microphone permission or type instead.');
+  }
+});
+
 function renderDoctorMsg(role, text){
   const msg = document.createElement('div');
   msg.className = 'msg '+role;
@@ -2301,12 +2768,14 @@ async function sendDoctorMsg(){
   if(!requireAiPrivacyConsent('doctorPrivacyNotice', 'doctorPrivacyAck')) return;
   const msg = chatInput.value.trim();
   if(!msg) return;
+  if(doctorListening) doctorRecognition.stop();
   renderDoctorMsg('user', msg);
   doctorHistory.push({ role:'user', content: msg });
   chatInput.value = '';
   chatInput.style.height = 'auto';
   chatSend.disabled = true;
   doctorBusy = true;
+  doctorVoiceBtn.disabled = true;
   setChatStatus('thinking', 'Doctor is thinking…');
   chatSuggestions.style.display = 'none';
   try{
@@ -2326,7 +2795,8 @@ async function sendDoctorMsg(){
     renderDoctorMsg('doctor', "I couldn't reach the AI service. **If this is an emergency, call 112 now.** Otherwise check your connection and try again. ("+String(err.message||err)+")");
   }finally{
     doctorBusy = false;
-    chatSend.disabled = false;
+    chatSend.disabled = !chatInput.value.trim();
+    doctorVoiceBtn.disabled = !doctorRecognition;
     setChatStatus('idle', '');
   }
 }
@@ -2341,6 +2811,7 @@ chatInput.addEventListener('input', () => {
   chatSend.disabled = !chatInput.value.trim();
 });
 chatSend.disabled = true;
+doctorVoiceBtn.disabled = !doctorRecognition;
 
 function updatePrivacyConsentNotices(){
   const accepted = window.FirstMinutePrivacyConsent.hasAccepted();
@@ -2376,7 +2847,7 @@ let doctorWelcomed = false;
 function welcomeDoctor(){
   if(doctorWelcomed) return;
   doctorWelcomed = true;
-  renderDoctorMsg('doctor', "Hello, I'm your **FirstMinute AI assistant**. We can chat about everyday topics, or you can describe what's happening for protocol-based first-aid guidance. These protocols are drafts pending clinical review. If it looks life-threatening, **call 112 first**.\n\nWhat would you like to talk about?");
+  renderDoctorMsg('doctor', "Hello, I'm your **FirstMinute AI assistant**. We can chat about everyday topics, or you can describe what's happening for protocol-based first-aid guidance. Available guides show their reviewer and review date. If it looks life-threatening, **call 112 first**.\n\nWhat would you like to talk about?");
   chatSuggestions.innerHTML = QUICK_PROMPTS.map((p, index) =>
     `<button class="sugg" data-suggestion-index="${index}">${p}</button>`
   ).join('');

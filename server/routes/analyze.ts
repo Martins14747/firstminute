@@ -1,8 +1,8 @@
 // routes/analyze.js — POST /api/analyze
-// Camera-vision wound/injury analysis via the VLM.
+// Camera-vision medical image observation via the VLM.
 
 import { readJSON, sendJSON } from '../lib/http.ts';
-import { visionComplete } from '../lib/zai.js';
+import { createVisionResponse, getAIErrorKind } from '../lib/ai.js';
 import { VISION_BASE, DEFAULT_VISION_QUESTION } from '../data/prompts.js';
 import { logger } from '../lib/logger.ts';
 import { config } from '../config.ts';
@@ -10,7 +10,7 @@ import { z } from 'zod';
 import type { HttpRequest, HttpResponse } from '../types/http.ts';
 
 const MAX_VISION_DESCRIPTION_CHARS = 1200;
-const VISION_TIMEOUT_MS = 45_000;
+const VISION_TIMEOUT_MS = 180_000;
 
 interface VisionTimeoutError extends Error {
   code: 'VISION_TIMEOUT';
@@ -40,16 +40,24 @@ export async function withVisionTimeout<T>(promise: Promise<T>, timeoutMs = VISI
 }
 
 export function isVisionConfigurationError(error: unknown): boolean {
-  const message = error instanceof Error ? error.message : String(error);
-  return /Configuration file not found or invalid|ZAI_BASE_URL and ZAI_API_KEY must both be set/i.test(message);
+  return getAIErrorKind(error) === 'configuration';
 }
 
 export function normalizeVisionDescription(value: unknown): string | null {
   if (typeof value !== 'string') return null;
   const description = value.trim();
-  return description.length > 0 && description.length <= MAX_VISION_DESCRIPTION_CHARS
-    ? description
-    : null;
+  if (!description || description.length > MAX_VISION_DESCRIPTION_CHARS) return null;
+  const lines = description.split(/\r?\n/).map((line) => line.trim());
+  if (lines.length !== 3) return null;
+  const visibleDetails = lines[0]?.match(/^Visible details:\s*(\S.*)$/i)?.[1];
+  const limits = lines[1]?.match(/^Cannot tell from this image:\s*(\S.*)$/i)?.[1];
+  if (!visibleDetails || !limits || !/^Image quality:\s*(usable|retake)\.?$/i.test(lines[2] || '')) {
+    return null;
+  }
+  if (description.split(/\s+/).length > 80) return null;
+  if (/\b(?:diagnos(?:e|is|ed|ing)|infect(?:ion|ed)?|fracture|fractured|broken bone|(?:first|second|third)[- ]degree burn|burn grade|severe|mild|moderate|minor|serious|critical|apply|administer|give|take|inject|swallow|induce vomiting|wash|clean|press|remove|cover|bandage|dress|elevate|treat|use|call|seek|go to|visit)\b/i
+    .test(`${visibleDetails} ${limits}`)) return null;
+  return `Visible details: ${visibleDetails}\nCannot tell from this image: ${limits}\nImage quality: ${/^Image quality:\s*usable\.?$/i.test(lines[2] || '') ? 'usable' : 'retake'}`;
 }
 
 export function isValidImageDataUrl(value: unknown): boolean {
@@ -89,15 +97,18 @@ export async function analyzeRoute(req: HttpRequest, res: HttpResponse): Promise
     return sendJSON(res, 400, { error: 'invalid question' });
   }
 
-  const visionPrompt = `${VISION_BASE}\n\n${question || DEFAULT_VISION_QUESTION}`;
   try {
     const description = normalizeVisionDescription(
-      await withVisionTimeout(visionComplete(visionPrompt, image)),
+      await withVisionTimeout(createVisionResponse({
+        instructions: VISION_BASE,
+        prompt: question || DEFAULT_VISION_QUESTION,
+        imageDataUrl: image,
+      })),
     );
     if (!description) {
       logger.warn('vision analysis returned no usable description');
       return sendJSON(res, 502, {
-        error: 'AI vision returned no usable description. Retake a clearer photo or describe the injury yourself.',
+        error: 'AI vision returned no usable description. Retake a clearer photo or describe the concern yourself.',
       });
     }
     sendJSON(res, 200, { description });
@@ -109,10 +120,22 @@ export async function analyzeRoute(req: HttpRequest, res: HttpResponse): Promise
       });
     }
     if (isVisionConfigurationError(error)) {
-      logger.warn('vision analysis unavailable: provider configuration missing');
+      logger.warn('vision analysis unavailable: Gemini configuration missing');
       return sendJSON(res, 503, { error: 'AI vision is not configured on this server' });
     }
-    logger.error('vision request failed');
-    sendJSON(res, 500, { error: 'vision request failed' });
+    const errorKind = getAIErrorKind(error);
+    if (errorKind === 'rate_limit') {
+      logger.warn('vision provider rate limit reached');
+      res.setHeader('Retry-After', '30');
+      return sendJSON(res, 503, { error: 'AI vision is busy. Please try again shortly.' });
+    }
+    if (errorKind === 'timeout') {
+      logger.warn('vision provider request timed out');
+      return sendJSON(res, 504, { error: 'AI vision analysis timed out. Try again with a clearer photo.' });
+    }
+    logger.error('vision provider request failed', { errorKind });
+    sendJSON(res, errorKind === 'credentials' || errorKind === 'unavailable' || errorKind === 'network' ? 503 : 502, {
+      error: 'AI vision is temporarily unavailable',
+    });
   }
 }

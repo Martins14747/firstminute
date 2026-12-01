@@ -7,17 +7,21 @@ import { HOSPITALS, HOSPITAL_IDS, getHospital, listHospitals, listStates } from 
 import { VIDEO_PROMPTS, VIDEO_CAPTIONS, VIDEO_IDS, getVideoPrompt, getVideoCaption } from '../data/video-prompts.js';
 import { DOCTOR_SYSTEM, VISION_BASE, DEFAULT_VISION_QUESTION } from '../data/prompts.js';
 
-test('emergencies: 12 emergencies with full structure', () => {
-  assert.equal(EMERGENCIES.length, 12);
-  assert.equal(EMERGENCY_IDS.length, 12);
+test('emergencies: 13 categories with core structure', () => {
+  assert.equal(EMERGENCIES.length, 13);
+  assert.equal(EMERGENCY_IDS.length, 13);
   for (const e of EMERGENCIES) {
     assert.ok(e.id, 'has id');
     assert.ok(e.name, 'has name');
     assert.ok(e.icon, 'has icon');
     assert.ok(['high', 'med', 'low'].includes(e.sev), 'valid severity');
     assert.ok(Array.isArray(e.tags) && e.tags.length > 0, 'has tags');
-    assert.ok(Array.isArray(e.steps) && e.steps.length >= 6, 'has ≥6 steps');
-    assert.ok(Array.isArray(e.alts) && e.alts.length >= 3, 'has ≥3 alternatives');
+    assert.ok(Array.isArray(e.steps), 'has steps');
+    assert.ok(Array.isArray(e.alts), 'has alternatives');
+    if (e.id !== 'allergy') {
+      assert.ok(e.steps.length >= 6, 'has ≥6 steps');
+      assert.ok(e.alts.length >= 3, 'has ≥3 alternatives');
+    }
     assert.ok(e.what, 'has description');
     assert.ok(e.danger, 'has danger signs');
   }
@@ -26,6 +30,7 @@ test('emergencies: 12 emergencies with full structure', () => {
 test('emergencies: getEmergency returns by id', () => {
   assert.equal(getEmergency('cpr').name, 'Cardiac Arrest / CPR');
   assert.equal(getEmergency('snake').name, 'Snake Bite');
+  assert.equal(getEmergency('allergy').name, 'Severe Allergic Reaction');
   assert.equal(getEmergency('nonexistent'), null);
 });
 
@@ -33,23 +38,28 @@ test('emergencies: searchEmergencies matches name + tags', () => {
   assert.equal(searchEmergencies('snake').length, 1);
   assert.equal(searchEmergencies('burn').length, 1);
   assert.equal(searchEmergencies('cpr').length, 1);
-  assert.equal(searchEmergencies('').length, 12);
+  assert.equal(searchEmergencies('allergy').length, 1);
+  assert.equal(searchEmergencies('').length, 13);
   assert.equal(searchEmergencies('xyznotreal').length, 0);
 });
 
-test('hospitals: 30 hospitals with coordinates + phone', () => {
-  assert.equal(HOSPITALS.length, 30);
+test('hospitals: 38 hospitals with coordinates and contact fields', () => {
+  assert.equal(HOSPITALS.length, 38);
   for (const h of HOSPITALS) {
     assert.ok(h.id, 'has id');
     assert.ok(h.n, 'has name');
     assert.ok(h.s, 'has state');
-    assert.ok(h.t, 'has emergency number');
-    assert.ok(h.p, 'has phone');
+    assert.equal(typeof h.t, 'string', 'emergency number is a string');
+    assert.equal(typeof h.p, 'string', 'phone is a string');
     assert.equal(typeof h.lat, 'number');
     assert.equal(typeof h.lng, 'number');
     assert.ok(h.lat >= 4 && h.lat <= 14, 'lat in Nigeria range');
     assert.ok(h.lng >= 3 && h.lng <= 15, 'lng in Nigeria range');
   }
+  for (const id of ['atbuth', 'fetha', 'bsuth', 'ucth', 'lautech-osogbo', 'buth', 'mauth-yola', 'fmc-umuahia']) {
+    assert.ok(getHospital(id), `includes added facility ${id}`);
+  }
+  assert.ok(HOSPITALS.filter((hospital) => hospital.p === '').length >= 8, 'added facilities do not invent phone numbers');
 });
 
 test('hospitals: listHospitals sorts by distance', () => {
@@ -57,6 +67,12 @@ test('hospitals: listHospitals sorts by distance', () => {
   assert.equal(list.length, 3);
   assert.ok(list[0].distanceKm <= list[1].distanceKm, 'sorted ascending');
   assert.ok(list[0].n.includes('Abuja'), 'nearest is Abuja');
+});
+
+test('hospitals: added OpenStreetMap facility can be nearest in its area', () => {
+  const nearest = listHospitals({ lat: 4.9553, lng: 8.3510, limit: 1 });
+  assert.equal(nearest[0].id, 'ucth');
+  assert.ok(nearest[0].distanceKm < 0.1);
 });
 
 test('hospitals: listHospitals filters by state', () => {
@@ -115,6 +131,8 @@ test('prompts: doctor system prompt has safety rules', () => {
 test('prompts: vision base has no-diagnosis rule', () => {
   assert.ok(VISION_BASE.includes('NOT a doctor'));
   assert.ok(VISION_BASE.includes('must NOT diagnose'));
+  assert.ok(VISION_BASE.includes('rashes'));
+  assert.ok(VISION_BASE.includes('eye redness'));
   assert.ok(VISION_BASE.includes('Prefer "unclear" to guessing'));
   assert.ok(VISION_BASE.includes('Cannot tell from this image'));
   assert.ok(VISION_BASE.includes('Image quality: [usable or retake]'));

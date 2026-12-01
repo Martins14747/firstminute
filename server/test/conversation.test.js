@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { shouldUseGeneralChat } from '../routes/doctor.js';
+import { shouldUseGeneralChat } from '../routes/doctor.ts';
 
 const require = createRequire(import.meta.url);
 const {

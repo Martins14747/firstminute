@@ -1,20 +1,46 @@
 {
   "name": "firstminute",
+  "workspaces": [
+    "services/*",
+    "apps/*",
+    "packages/*"
+  ],
   "version": "1.0.0",
   "type": "module",
   "private": true,
   "description": "Mobile-first first-aid web app with AI on-site doctor, camera vision analysis, and AI video walkthroughs for Nigerian medical emergencies.",
   "main": "server/server.js",
   "scripts": {
-    "start": "node server/server.js",
-    "start:static": "node scripts/server.js",
+    "start": "node dist/server/server.js",
+    "dev": "tsx server/server.js",
+    "start:source": "node server/server.js",
+    "build": "tsc -p tsconfig.json && node scripts/copy-runtime-assets.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "lint": "eslint .",
     "generate-videos": "node scripts/generate-videos.js",
-    "test": "node --test server/test/*.test.js",
+    "test": "npm run test:source && npm run build && npm run test:dist && npm run test:workspaces",
+    "test:source": "node --import tsx --test server/test/*.test.js",
+    "test:dist": "node --test dist/server/test/*.test.js",
     "test:unit": "node --test server/test/data.test.js server/test/lib.test.js",
-    "test:integration": "node --test server/test/integration.test.js"
+    "test:integration": "node --test server/test/integration.test.js",
+    "test:workspaces": "npm run test --workspaces --if-present",
+    "dev:alert-api": "npm run dev --workspace @firstminute/alert-api",
+    "dev:dashboard": "npm run dev --workspace @firstminute/dashboard",
+    "dev:user-web": "npm run dev --workspace @firstminute/user-web",
+    "evaluate:classification": "tsx scripts/evaluate-classification.mjs regression",
+    "evaluate:heldout": "tsx scripts/evaluate-classification.mjs heldout",
+    "evaluate:llm": "tsx scripts/evaluate-classification-llm.mjs"
   },
   "dependencies": {
-    "z-ai-web-dev-sdk": "0.0.18"
+    "z-ai-web-dev-sdk": "0.0.18",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.30",
+    "eslint": "^9.28.0",
+    "tsx": "^4.19.4",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.34.1"
   },
   "engines": {
     "node": ">=20.0.0"

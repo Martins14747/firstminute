@@ -1,0 +1,18 @@
+{
+  "name": "@firstminute/dashboard",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node src/server.js",
+    "start": "node src/server.js",
+    "test": "node --test test/*.test.js",
+    "test:postgres": "node ../../scripts/require-postgres-test-db.mjs && node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@firstminute/shared": "*"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

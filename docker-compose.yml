@@ -1,0 +1,144 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: firstminute
+      POSTGRES_USER: firstminute
+      POSTGRES_PASSWORD: local-dev-only
+    ports:
+      - "5432:5432"
+    volumes:
+      - alert-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U firstminute -d firstminute"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  postgres-test:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: firstminute_test
+      POSTGRES_USER: firstminute_test
+      POSTGRES_PASSWORD: local-test-only
+    ports:
+      - "5433:5432"
+    volumes:
+      - alert-postgres-test:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U firstminute_test -d firstminute_test"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  alert-api:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run seed:demo --workspace @firstminute/alert-api && npm run dev --workspace @firstminute/alert-api"
+    volumes:
+      - .:/app
+      - alert-api-node-modules:/app/node_modules
+    environment:
+      NODE_ENV: development
+      PORT: 4000
+      DATABASE_URL: postgres://firstminute:local-dev-only@postgres:5432/firstminute
+      ALLOWED_ORIGINS: http://user.localhost:3002
+      DASHBOARD_SERVICE_KEY: local-dashboard-key-change-me
+      AGENCY_TOKEN_SECRET: local-agency-token-secret-change-me
+      MEDIA_TOKEN_SECRET: local-media-token-secret-change-me
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoOnlyLocal2026}
+      DEMO_TOTP_SECRET: ${DEMO_TOTP_SECRET:-JBSWY3DPEHPK3PXP}
+    ports:
+      - "4000:4000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  dashboard:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev --workspace @firstminute/dashboard"
+    volumes:
+      - .:/app
+      - dashboard-node-modules:/app/node_modules
+    environment:
+      NODE_ENV: development
+      PORT: 3001
+      ALERT_API_URL: http://alert-api:4000
+      DASHBOARD_SERVICE_KEY: local-dashboard-key-change-me
+      DASHBOARD_ALLOWED_ORIGINS: http://dashboard.localhost:3001
+      DASHBOARD_PUBLIC_URL: http://dashboard.localhost:3001
+      USER_WEB_PUBLIC_URL: http://user.localhost:3002
+    ports:
+      - "3001:3001"
+    depends_on:
+      alert-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3001/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  user-web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev --workspace @firstminute/user-web"
+    volumes:
+      - .:/app
+      - user-web-node-modules:/app/node_modules
+    environment:
+      NODE_ENV: development
+      PORT: 3002
+      ALERT_API_URL: http://localhost:4000
+      FIRSTMINUTE_APP_URL: http://localhost:8787/firstminute.html
+      USER_WEB_PUBLIC_URL: http://user.localhost:3002
+      DASHBOARD_PUBLIC_URL: http://dashboard.localhost:3001
+    ports:
+      - "3002:3002"
+    depends_on:
+      alert-api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3002/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  firstminute-web:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev"
+    volumes:
+      - .:/app
+      - firstminute-web-node-modules:/app/node_modules
+      - firstminute-data:/app/server/data
+      - firstminute-videos:/app/download/videos
+    environment:
+      NODE_ENV: development
+      PORT: 8787
+      HOST: 0.0.0.0
+      DB_DIR: /app/server/data
+      USER_WEB_URL: http://user.localhost:3002
+    ports:
+      - "8787:8787"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+volumes:
+  alert-postgres:
+  alert-postgres-test:
+  alert-api-node-modules:
+  dashboard-node-modules:
+  user-web-node-modules:
+  firstminute-web-node-modules:
+  firstminute-data:
+  firstminute-videos:

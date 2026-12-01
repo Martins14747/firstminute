@@ -30,7 +30,15 @@ Then open **http://localhost:8787/firstminute.html** in your browser.
 
 To use it from your phone on the same Wi-Fi, find your machine's LAN IP (e.g. `192.168.x.x`) and open `http://192.168.x.x:8787/firstminute.html`. Camera, mic, and geolocation require a secure context — see "Browser support" below; on a real deployment, host behind HTTPS.
 
-**Configuration**: `PORT` (8787) · `HOST` (0.0.0.0) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform; Node does not load `.env` automatically. See `.env.example`.
+## Distress services (local demo)
+
+Security and medical distress now run as separate workspaces: `services/alert-api` owns alert data and routing in PostgreSQL, `apps/dashboard` is the agency-only UI/server, and `apps/user-web` is the device-key-authenticated SOS UI. The existing FirstMinute first-aid app remains separate at `http://localhost:8787`; its emergency and 112 guidance does not require the distress setup or dashboard login.
+
+Run the local stack with `docker compose up`, then open the SOS app at `http://user.localhost:3002` and agency dashboard at `http://dashboard.localhost:3001`. The separate local hostnames keep dashboard cookies out of the user app. PostgreSQL migrations run on API startup and local-only police, ambulance, and hospital demo tenants are seeded. The stubs do not send SMS or contact emergency services. See [DEMO.md](./DEMO.md), [DEPLOYMENT.md](./DEPLOYMENT.md), and [SECURITY-SCOPE.md](./SECURITY-SCOPE.md).
+
+Run service tests with `npm run test:workspaces`. Generate shared API types from the OpenAPI contract using `npm run generate --workspace @firstminute/shared`. Workspace tests use an isolated in-memory PostgreSQL-compatible test database; Docker Compose uses PostgreSQL.
+
+**Configuration**: `NODE_ENV=production` and `FIRSTMINUTE_PUBLIC_ORIGIN` (required in production; exact HTTPS origin) · `PORT` (8787) · `HOST` (0.0.0.0) · `TRUSTED_PROXIES` (comma-separated proxy IPs permitted to supply `X-Forwarded-For`) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform; Node does not load `.env` automatically. See `.env.example` and [DEPLOYMENT.md](./DEPLOYMENT.md).
 
 **AI provider credentials are required for image analysis, on-demand video generation, and natural conversation.** The doctor uses Doc. Jr's offline retriever and deterministic safety checks; optional hosted classification uses `z-ai-web-dev-sdk` and falls back to retrieval if unavailable. For clearly non-medical messages, the same LLM can now hold a conversation using recent chat turns. Medical and emergency instructions remain on the reviewed protocol path. Configure either a `.z-ai-config` JSON file in the project root or home directory, or set both `ZAI_BASE_URL` and `ZAI_API_KEY` in the hosting environment. When environment variables are used and no config file exists, the server writes a mode-restricted config file in its home directory. Existing config files take precedence.
 
@@ -49,7 +57,7 @@ Replace both placeholders with real provider values; the `baseUrl` must include 
 
 ### 3. Static fallback (offline, no AI)
 
-You can still open `download/firstminute.html` directly (`file://` or any static host). Everything works **except** the AI doctor chat, camera-vision analysis, and AI video walkthroughs — those tabs show a connection error and fall back to "call 112" guidance. All other features (12 emergencies, CPR, hospitals, report, reminders, basic camera capture) work offline because the frontend carries its own copy of the emergency + hospital data.
+Opening `download/firstminute.html` directly or serving it without the API does not provide first-aid steps. Emergency categories and approved guidance load from the server; if the API is unavailable or a guide is not approved, the app displays a calm escalation message with Call 112 and nearest-hospital options. The client-side report builder and basic camera capture remain usable, but server-backed reminders and incident APIs require the backend and an anonymous browser session.
 
 ### 4. Run the tests
 
@@ -65,13 +73,13 @@ npm run test:unit
 npm run test:integration
 ```
 
-### 5. Pre-generate all AI videos (optional)
+### 5. Pre-generate cleared AI videos (optional)
 
 ```bash
 npm run generate-videos
 ```
 
-Builds all 12 demonstration videos offline (with rate-limit handling and resumable). Skips anything already cached in `download/videos/`.
+Builds only videos with complete clearance records in `server/data/media-catalog.js`; skips uncleared items and anything already cached in `download/videos/`.
 
 ### 6. Deploy with Docker
 
@@ -86,7 +94,9 @@ docker run -d --name firstminute --restart unless-stopped -p 8787:8787 --env-fil
 
 Copy `.env.example` to `.env` and set AI credentials if using AI features. The two bundled videos are copied into a new Docker video volume. For non-Docker hosts, use Node 22+, run `npm ci --omit=dev` and `npm start`, configure the platform's `PORT`, and attach persistent storage for `DB_DIR` and `download/videos`.
 
-**Deployment limits:** the JSON database is designed for one server process/instance; do not scale horizontally without replacing it with a shared database. The AI and data APIs do not include user authentication or built-in rate limiting. Before exposing this app publicly or storing real patient information, add suitable access controls, rate limits, privacy/retention policies, and backups. Serve it behind HTTPS so camera, microphone, and geolocation APIs are available.
+**Deployment limits:** the JSON database is designed for one server process/instance; do not scale horizontally without replacing it with a shared database. Serve production behind HTTPS, set `FIRSTMINUTE_PUBLIC_ORIGIN` to the canonical origin (for example `https://firstminute.example`), and configure persistent storage for `DB_DIR`. The app uses anonymous, browser-bound sessions for patient-data APIs, exact-origin checks, and per-IP rate limits. Emergency, hospital, and health endpoints bypass the app limiter to preserve access, so apply generous edge-level abuse protection without throttling emergency lookups. See [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+**Classification evaluation:** the merged synthetic corpus contains 150 reports (15 per supported protocol). The deterministic, LLM-disabled path scored 150/150 exact protocol matches and escalated all 132 cases labeled for emergency services. See [CLASSIFICATION-EVALUATION.md](./CLASSIFICATION-EVALUATION.md) for the confusion matrix and limitations; this is not clinical validation.
 
 ## Features (all functional)
 
@@ -98,31 +108,27 @@ Copy `.env.example` to `.env` and set AI credentials if using AI features. The t
 | 4 | **CPR assistant** — audio+visual metronome at 110 bpm, 30:2 cycle, count + timer | ✅ |
 | 5 | **Hospital finder** — 30 Nigerian teaching hospitals/FMCs, geolocation sort, click-to-call + map | ✅ |
 | 6 | **Incident report** — structured form → shareable text for WhatsApp/SMS/email/copy | ✅ |
-| 7 | **Follow-up reminders** — schedule check-ins via Notification API + localStorage | ✅ |
+| 7 | **Follow-up reminders** — session-owned, server-backed reminders with browser notifications | ✅ |
 | 8 | **Camera aid** — wound/burn framing overlay, capture to device (stays local) | ✅ |
 | 9 | **AI on-site doctor** — Doc. Jr governed triage with deterministic protocol instructions; life-threatening cases lead with "call 112" | ✅ *(needs backend)* |
-| 10 | **Camera vision analysis** — captured image → VLM describes visible signs and suggests a first-aid category, with one tap to discuss with the AI doctor | ✅ *(needs backend)* |
-| 11 | **AI video walkthroughs** — each emergency has a short AI-generated demonstration video (CPR hand position, Heimlich, splinting, etc.); generated on first request, then cached for instant replay | ✅ *(needs backend)* |
+| 10 | **Camera aid** — user-triggered snapshot → conservative visual description → user review/correction → protocol-based AI Doctor guidance; no continuous image streaming | ✅ *(requires configured vision provider)* |
+| 11 | **AI video walkthroughs** — supplementary media is hidden and blocked until the catalog records clinical review, source, and licence clearance | ✅ *(needs backend and cleared media)* |
 | 12 | **Top 12 emergencies for Nigeria** + emergency numbers (112, 767, NEMA) | ✅ |
 
 ## How the AI works
 
-**AI Doctor chat** (`POST /api/doctor`): uses the integrated Doc. Jr engine (`server/docjr/`). Its deterministic safety checks and RAG retriever select from ten governed protocol files; the optional LLM only classifies the emergency and suggests clarification questions. The LLM does not write first-aid instructions. Life-threatening signals trigger a deterministic 112 escalation, followed by brief calm, supportive wording; all clinical steps still come from the protocol. A 100-case synthetic corpus is used for offline evaluation, not model fine-tuning. The endpoint returns the existing `{ reply }` field plus structured `triage` metadata.
+**AI Doctor chat** (`POST /api/doctor`): uses the integrated Doc. Jr engine (`server/docjr/`). Its deterministic safety checks and RAG retriever select from ten governed protocol files; the optional LLM classifies non-urgent messages and suggests clarification questions. When deterministic checks recognize a life-threatening signal, the request skips both hosted classification and MedlinePlus lookup and retrieves any matching steps locally. The LLM does not write first-aid instructions. A 100-case synthetic corpus is used for offline evaluation, not model fine-tuning. The endpoint returns the existing `{ reply }` field plus structured `triage` metadata.
 
-All current Doc. Jr protocols are drafts pending clinical review. Draft instructions are visibly marked during development; production (`NODE_ENV=production`) withholds them unless `FIRSTMINUTE_ALLOW_DRAFT_PROTOCOLS=true` is explicitly set. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used by vision and video features.
+All current Doc. Jr protocols are drafts pending clinical review. Draft instructions are visibly marked during development; production (`NODE_ENV=production`) always withholds them, with no override. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used by vision and video features.
 
-**Camera vision analysis** (`POST /api/analyze`): the captured image remains on the device unless the user chooses analysis; then its base64 data URL is sent to the FirstMinute server and configured GLM-4.6v vision provider. The service describes visible signs and suggests a likely first-aid category, without diagnosing. The camera stream is stopped when leaving the Camera Aid screen or hiding the page. A missing vision-provider configuration returns a clear service-unavailable response; the AI Doctor's offline text guidance remains available.
+**Camera aid** (`POST /api/analyze` → `POST /api/doctor`): camera preview stays local. Each explicit Analyze tap sends one captured image to the configured GLM-4.6v vision provider. The vision prompt limits output to clearly visible details and explicitly states what cannot be determined; it does not diagnose, assess severity, or recommend treatment. The user must review/correct and confirm the description before sending it to the AI Doctor for protocol-based guidance. No frames are sent continuously. Camera tracks stop when leaving Camera Aid or hiding the page. A missing vision-provider configuration returns a clear service-unavailable message; text-only Doctor guidance remains available offline, but cannot interpret the image.
+A vision request that takes longer than 45 seconds returns a timeout message instead of leaving the camera screen loading indefinitely.
 
 Both run through the backend, which also serves the static frontend and this README.
 
-**AI video walkthroughs** (`POST /api/video/:id`, `GET /api/video-status/:id`, `GET /videos/:id.mp4`): each of the 12 emergencies has a curated prompt (`server/data/video-prompts.js`) that asks the CogVideoX-3 model to generate a 5-second, 1280×720 demonstration video. The prompts are deliberately clinical and instructional — they use training manikins, clean arm/leg props, and demonstrations of the physical actions (hand position for CPR, pressure on a wound, splinting with a magazine, the Heimlich thrust, the FAST stroke check, etc.). No real gore, no blood, no graphic injuries.
+**AI video walkthroughs** are governed by `server/data/media-catalog.js`. Every current item is `NOT_CLEARED`, so videos are hidden from the UI and status, generation, list, and stream requests are blocked by the single backend. Cached files do not bypass the gate. A video can be enabled only after its catalog record has status `CLEARED`, contains the exact file's SHA-256 digest, and records that a reviewer watched that final file, with reviewer name, credentials and review date, an HTTPS source record, and an HTTPS licence record. Regenerated or replaced files no longer match the reviewed digest and are blocked automatically.
 
-- **First request** triggers generation (≈1 minute); the frontend shows a "Generating…" modal with a progress bar and polls `/api/video-status/:id` every 4 seconds.
-- The finished MP4 is downloaded once to `download/videos/<id>.mp4` and served from disk on every later request — instant replay, no re-generation.
-- The video modal carries a caption (what the clip shows) and a hard disclaimer: it is visual guidance only, uses training props, and does not replace the written steps, the AI doctor, or professional care.
-- `scripts/generate-videos.js` is an offline batch generator that pre-builds all 12 videos with rate-limit handling and is resumable (skips any video already on disk).
-
-**Current video cache status:** the CPR and snake-bite walkthroughs are pre-generated and cached (`download/videos/cpr.mp4`, `download/videos/snake.mp4`). The other 10 are generated on-demand the first time a user opens that emergency and taps "Watch AI video walkthrough", provided the `.z-ai-config` credentials above are set and the provider allows video generation. If the video-generation API is rate-limited (HTTP 429), the server retries with exponential backoff; the frontend keeps polling and the video appears as soon as the API quota clears. To pre-build all 12 at once (outside the app), run `npm run generate-videos` — it skips anything already cached.
+After clearance, the curated prompt (`server/data/video-prompts.js`) can generate a short demonstration. The UI shows the media reviewer and date, and the video remains supplementary to written guidance. The on-demand server generator and `scripts/generate-videos.js` both consult the catalog before generation; the batch script skips and reports uncleared items. Streams use `Cache-Control: private, no-store` so a browser cache does not preserve playback after clearance is withdrawn.
 
 ## Backend architecture
 
@@ -144,7 +150,7 @@ firstminute/
 │   │   ├── videoStore.js   Video cache, marker files, generation jobs
 │   │   └── zai.js          Singleton wrapper for z-ai-web-dev-sdk (LLM + VLM + video)
 │   ├── data/
-│   │   ├── emergencies.js   12 emergency first-aid protocols (single source of truth)
+│   │   ├── emergencies.js   Emergency catalogue/search metadata and legacy context
 │   │   ├── hospitals.js    30 Nigerian teaching hospitals + state/distance queries
 │   │   ├── video-prompts.js 12 curated clinical video-generation prompts + captions
 │   │   ├── prompts.js      Doctor system prompt + vision-analyzer base prompt
@@ -171,13 +177,12 @@ firstminute/
 │   ├── README.md           Copy of this README (served at /README.md)
 │   └── videos/             Cached AI-generated MP4 walkthroughs (cpr.mp4, snake.mp4)
 └── scripts/
-    ├── server.js           Legacy backend; doctor route shares the Doc. Jr handler
     ├── generate-videos.js  Offline batch video generator (resumable)
     ├── video-prompts.js    Video prompt source (mirrors server/data/video-prompts.js)
     └── analyze-ui-reference.js  UI-reference analysis helper
 ```
 
-> **Two entry points.** `server/server.js` is the modular backend (used by `npm start`). `scripts/server.js` is a legacy alternative; its doctor API delegates to the same Doc. Jr handler.
+> `server/server.js` is the only backend entry point. Patient-data APIs use an anonymous, browser-bound session; emergency guidance and hospital lookup remain public.
 
 ### REST API
 
@@ -185,30 +190,38 @@ firstminute/
 |---|---|---|
 | GET | `/api/health` | Liveness probe |
 | GET | `/api/health/stats` | Counts + uptime + video cache status |
+| POST | `/api/auth/session` | Create or reuse an anonymous browser session |
+| DELETE | `/api/me` | Delete this session's incidents/reminders and revoke the session |
 | POST | `/api/doctor` | Doc. Jr governed triage (`{message, history, context}` → `{reply, triage}`) |
 | POST | `/api/analyze` | Camera-vision analysis (`{image, question?}` → `{description}`) |
-| GET | `/api/emergencies` | List 12 emergencies (optional `?q=search`) |
-| GET | `/api/emergencies/:id` | One emergency protocol |
+| GET | `/api/emergencies` | List emergency metadata and publication status (optional `?q=search`) |
+| GET | `/api/emergencies/:id` | Approved protocol guidance, publication metadata, and escalation fallback |
 | GET | `/api/hospitals` | List (optional `?state=&lat=&lng=&limit=`) |
 | GET | `/api/hospitals/states` | Distinct states that have a hospital |
 | GET | `/api/hospitals/:id` | One hospital |
-| GET | `/api/incidents` | List all incidents (newest first) |
-| POST | `/api/incidents` | Create an incident report |
-| GET | `/api/incidents/:id` | One incident |
-| PUT | `/api/incidents/:id` | Update incident fields |
-| DELETE | `/api/incidents/:id` | Delete an incident |
-| GET | `/api/reminders` | List all reminders |
-| POST | `/api/reminders` | Create a reminder |
-| GET | `/api/reminders/:id` | One reminder |
-| DELETE | `/api/reminders/:id` | Delete a reminder |
-| POST | `/api/reminders/:id/delivered` | Mark reminder delivered |
+| GET | `/api/incidents` | List incidents for the current browser session (session required) |
+| POST | `/api/incidents` | Create a session-owned incident report |
+| GET | `/api/incidents/:id` | Read a session-owned incident |
+| PUT | `/api/incidents/:id` | Update a session-owned incident |
+| DELETE | `/api/incidents/:id` | Delete a session-owned incident |
+| GET | `/api/reminders` | List reminders for the current browser session (session required) |
+| POST | `/api/reminders` | Create a session-owned reminder |
+| GET | `/api/reminders/:id` | Read a session-owned reminder |
+| DELETE | `/api/reminders/:id` | Delete a session-owned reminder |
+| POST | `/api/reminders/:id/delivered` | Mark a session-owned reminder delivered |
 | GET | `/api/videos` | List all videos + cache status |
 | GET | `/api/video/:id` | Status of one video |
 | POST | `/api/video/:id` | Start video generation (idempotent) |
 | GET | `/api/video-status/:id` | Poll video status (alias) |
 | GET | `/videos/:id.mp4` | Stream the cached MP4 (HTTP range supported) |
 
-All API responses are JSON with CORS headers (`Access-Control-Allow-Origin: *`), so the frontend can call any endpoint directly. Incidents and reminders persist across server restarts via an atomic-write JSON file (`server/data/db.json`).
+The frontend creates an anonymous browser session through `POST /api/auth/session`. The opaque random cookie is `HttpOnly`, `Secure`, and `SameSite=Strict`; only a SHA-256 token hash and session metadata are persisted. Patient-data routes require that cookie, and records are filtered by its owner. Emergency guidance and hospital lookup remain public without a session. CORS allows only the configured same origin; mutating cookie-authenticated requests require a matching `Origin`.
+
+**Stored data and retention:** incident records contain an emergency type, severity, optional location/coordinates, victim count, description, status, and timestamps; reporter names and phone numbers are not accepted. Reminders contain only a short title, optional emergency type, due/delivery state, and timestamps. Sessions contain an owner ID, token hash, last-seen time, and expiry. Incidents are removed after 90 days, reminders after 30 days, and inactive sessions after 30 days; cleanup runs at startup and every six hours. Legacy records without a valid owner are kept in an isolated quarantine, never returned by patient-data APIs, and expire under the same retention limits. `DELETE /api/me` removes the current session's incidents, reminders, and session. The UI also removes its saved communication preference, consent flag, and legacy local reminder key. Doctor messages and images are not stored by this app, but are sent to configured AI/reference providers when those features are used; the one-time browser notice requires consent before those AI requests. Check provider retention and training terms before deployment.
+
+Legacy incident/reminder rows without a valid owner are isolated from active user data and expire after the configured retention period; legacy reporter-name and phone fields are removed with count-only logging. The anonymous session is not an account: losing its cookie loses access to its records. The JSON database is plaintext and depends on host-volume permissions and disk security; at-rest encryption is not provided.
+
+API request limits are 64 KiB for JSON, 12 MiB decoded for images, and 17 MiB for image-analysis JSON. Per-IP limits are 120 requests/minute generally, 10/minute for doctor requests, and 3/minute for image analysis. Health, hospital, and emergency endpoints are excluded from these app-level limits. Behind a reverse proxy, configure `TRUSTED_PROXIES` with exact proxy IPs; the server uses `X-Forwarded-For` only when the direct peer is one of those addresses. The proxy must strip/overwrite client-supplied forwarding headers.
 
 ### Design notes
 

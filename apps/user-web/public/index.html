@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#102a43">
+  <title>FirstMinute SOS</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><strong>FirstMinute</strong><span>Emergency support</span></header>
+  <main>
+    <section class="emergency panel">
+      <h1>Immediate help</h1>
+      <p>If someone is in immediate danger, call <a href="tel:112"><strong>112</strong></a> now. Do not wait for this app.</p>
+      <a id="first-aid-link" class="button secondary" href="http://localhost:8787/firstminute.html">Open first-aid guidance</a>
+    </section>
+    <section id="setup" class="panel">
+      <div class="contact-heading"><h2>Consent and setup</h2><button id="edit-setup" class="secondary hidden" type="button">Edit setup</button></div>
+      <p>When you raise an alert, your current precise location and the saved contacts you choose will be shared with the alert service and routed agency. Mic and camera are not used; live media is not available in this pilot. Editing setup requires you to enter both PINs again.</p>
+      <form id="setup-form">
+        <div class="location-fields">
+          <label>State<input name="state" required minlength="2" maxlength="80"></label>
+          <label>Local government area<input name="lga" required minlength="2" maxlength="80"></label>
+        </div>
+        <div class="contact-heading"><h3>Frequent contacts</h3><button id="add-contact" class="secondary" type="button">Add contact</button></div>
+        <div id="contacts"></div>
+        <div class="location-fields">
+          <label>Cancel PIN (4–8 digits)<input name="pin" inputmode="numeric" pattern="[0-9]{4,8}" required></label>
+          <label>Duress PIN (different from cancel PIN)<input name="duressPin" inputmode="numeric" pattern="[0-9]{4,8}" required></label>
+        </div>
+        <label class="consent"><input name="consent" type="checkbox" required> I understand and explicitly consent to sharing the location and contacts described above when I trigger an alert.</label>
+        <button type="submit">Save consent and setup</button>
+      </form>
+      <p id="setup-status" class="status" role="status"></p>
+    </section>
+    <section id="sos-panel" class="panel hidden">
+      <h2>Distress alert demo</h2>
+      <p>Tap the SOS control 3 times for security or 4 times for medical within 2 seconds. Tap count is shown below; no alert is sent until the 2-second window closes.</p>
+      <button id="sos" class="sos" type="button" aria-label="SOS trigger">SOS</button>
+      <p id="tap-count" class="counter" aria-live="polite">Taps: 0 / 4</p>
+      <p id="alert-status" role="status"></p>
+      <div id="cancel-panel" class="hidden">
+        <label>Cancel PIN<input id="cancel-pin" inputmode="numeric" pattern="[0-9]{4,8}"></label>
+        <button id="cancel-alert" class="secondary" type="button">Cancel alert</button>
+      </div>
+    </section>
+  </main>
+  <script src="/config.js"></script>
+  <script type="module" src="/client.js"></script>
+</body>
+</html>

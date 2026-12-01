@@ -1,6 +1,9 @@
 skills/
 node_modules/
+dist/
 .env
+.env.*
+!.env.example
 .z-ai-config
 /server/data/db.json
 *.tmp

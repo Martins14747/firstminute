@@ -1,18 +1,15 @@
+
 services:
   - type: web
     name: firstminute-web
     branch: deploy/production-readiness-clean
     runtime: docker
     region: frankfurt
-    plan: 0.5c-512mb
+    plan: free
     numInstances: 1
     autoDeployTrigger: "off"
     dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
-    disk:
-      name: firstminute-records
-      mountPath: /var/data
-      sizeGB: 1
     envVars:
       - key: NODE_ENV
         value: production

@@ -16,26 +16,89 @@
   </header>
   <main>
     <section id="login-panel" class="panel login-panel">
-      <h1>Agency sign in</h1>
-      <p>Access is restricted to your agency tenant. Use your password and authenticator code.</p>
+      <h1>Secure dashboard sign in</h1>
+      <p>Agency staff and platform administrators use their assigned password and authenticator code.</p>
       <form id="login-form">
-        <label>Username<input name="username" autocomplete="username" required></label>
+        <label>Username or email<input name="username" autocomplete="username" required></label>
         <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
         <label>Authenticator code<input name="totp" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" required></label>
         <button type="submit">Sign in</button>
       </form>
       <p id="login-error" class="error" role="alert"></p>
     </section>
+    <section id="platform-panel" class="hidden">
+      <div class="dash-heading">
+        <div>
+          <h1>Platform administration</h1>
+          <p>Manage agency accounts across all agencies.</p>
+          <p id="platform-account-label"></p>
+        </div>
+      </div>
+      <section class="panel">
+        <h2>Create agency user</h2>
+        <p>Choose an agency role and initial password. A new authenticator secret is shown once after creation; share it with the user securely.</p>
+        <form id="agency-user-form">
+          <label>Agency<select id="agency-select" name="agencyId" required></select></label>
+          <label>Username<input name="username" autocomplete="off" minlength="3" maxlength="64" pattern="[A-Za-z0-9._-]+" required></label>
+          <label>Initial password<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="256" required></label>
+          <label>Agency role
+            <select name="role" required>
+              <option value="dispatcher">Dispatcher</option>
+              <option value="supervisor">Supervisor</option>
+              <option value="admin">Agency admin</option>
+            </select>
+          </label>
+          <button id="create-agency-user" type="submit">Create agency user</button>
+        </form>
+        <p id="platform-status" class="status" role="status"></p>
+        <section id="provisioned-mfa" class="provisioned-mfa hidden" aria-live="polite">
+          <h3>One-time authenticator setup</h3>
+          <p>Copy this secret now and deliver it securely. It is not shown in the user list.</p>
+          <code id="provisioned-mfa-secret"></code>
+          <p><a id="provisioned-mfa-uri">Authenticator setup URI</a></p>
+        </section>
+      </section>
+      <section class="panel user-directory">
+        <h2>Agency user directory</h2>
+        <p>Only account metadata is listed. Passwords and authenticator secrets are never displayed here.</p>
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>Agency</th><th>Username</th><th>Role</th><th>Access</th><th>Created</th></tr></thead>
+            <tbody id="agency-users"></tbody>
+          </table>
+        </div>
+      </section>
+    </section>
     <section id="dashboard-panel" class="hidden">
-      <div id="alarm" class="alarm hidden" role="alert" aria-live="assertive">NEW ALERT — CHECK DISPATCH</div>
+      <div id="alarm" class="alarm hidden" role="alert" aria-live="assertive">
+        <span id="alarm-message">NEW ALERT — CHECK DISPATCH</span>
+        <button id="acknowledge-alarm" class="secondary" type="button">Acknowledge alarm</button>
+      </div>
       <div class="dash-heading">
         <div><h1>Live alerts</h1><p id="agency-label"></p></div>
         <span id="connection" class="status">Connecting…</span>
       </div>
       <div id="alerts" class="alert-list" aria-live="polite"></div>
+      <p id="alert-action-status" class="status" role="status"></p>
       <p id="empty" class="empty">No active alerts routed to your agency.</p>
+      <section id="media-panel" class="media-panel hidden" aria-live="polite">
+        <h2>Live media requests</h2>
+        <p>Live camera and microphone are available only after the person on the device explicitly approves.</p>
+        <div id="live-media-sessions" class="media-session-list"></div>
+      </section>
+      <section class="reports-panel" aria-live="polite">
+        <div class="reports-heading">
+          <div><h2>Suspicious-activity reports</h2><p>Informational review queue only. These reports do not trigger dispatch or the audible alert.</p></div>
+          <span id="reports-status" class="status"></span>
+        </div>
+        <div id="reports" class="report-list"></div>
+        <p id="reports-empty" class="empty">No unexpired reports routed to your agency.</p>
+      </section>
+      <section id="audit-panel" class="audit-panel hidden" aria-live="polite">
+        <h2>Dispatcher audit log</h2>
+        <ol id="audit-log"></ol>
+      </section>
     </section>
-    <p class="notice">Request live audio/video – pilot feature <button type="button" disabled>Unavailable</button></p>
   </main>
   <script src="/dashboard.js" defer></script>
 </body>

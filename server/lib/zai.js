@@ -1,6 +1,5 @@
-// lib/zai.js — Singleton wrapper for the z-ai-web-dev-sdk
-// Lazily creates one ZAI instance and reuses it across all route modules.
-// Exposes safe accessor methods so route modules never touch the SDK directly.
+// lib/zai.js — Video-provider adapter used by the centralized AI service.
+// Lazily creates one SDK instance and reuses it for video generation requests.
 
 import ZAI from 'z-ai-web-dev-sdk';
 import fs from 'node:fs';
@@ -44,42 +43,6 @@ export function getZAI() {
 
 // Reset for testing.
 export function _resetZAI() { _zaiPromise = null; }
-
-/**
- * Run a chat completion. Returns the assistant text or '' if none.
- * @param {Array<{role:string, content:string}>} messages
- * @returns {Promise<string>}
- */
-export async function chatComplete(messages) {
-  const zai = await getZAI();
-  const completion = await zai.chat.completions.create({
-    messages,
-    thinking: { type: 'disabled' },
-  });
-  return completion.choices?.[0]?.message?.content || '';
-}
-
-/**
- * Run a vision (image) completion. `imageDataUrl` must be a data:image/... URL.
- * @param {string} textPrompt
- * @param {string} imageDataUrl
- * @returns {Promise<string>}
- */
-export async function visionComplete(textPrompt, imageDataUrl) {
-  const zai = await getZAI();
-  const response = await zai.chat.completions.createVision({
-    model: 'glm-4.6v',
-    messages: [{
-      role: 'user',
-      content: [
-        { type: 'text', text: textPrompt },
-        { type: 'image_url', image_url: { url: imageDataUrl } },
-      ],
-    }],
-    thinking: { type: 'disabled' },
-  });
-  return response.choices?.[0]?.message?.content || '';
-}
 
 /**
  * Create a video generation task. Returns the raw create result (with .id).

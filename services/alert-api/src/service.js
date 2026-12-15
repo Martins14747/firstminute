@@ -1,7 +1,10 @@
-import { randomUUID, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import {
+  createHash, randomUUID, randomBytes, scryptSync, timingSafeEqual,
+} from 'node:crypto';
 import { z } from 'zod';
 import {
-  issueAgencyToken, matchingTotpCounter, verifyPassword,
+  createTotpSecret, hashPassword, issueAgencyToken, issuePlatformToken,
+  matchingTotpCounter, verifyPassword,
 } from './agency-auth.js';
 
 const SetupSchema = z.object({
@@ -29,6 +32,30 @@ const AlertSchema = z.object({
   }).strict(),
   idempotencyKey: z.string().min(1).max(100),
 }).strict();
+const LocationUpdateSchema = z.object({
+  lat: z.number().finite().min(-90).max(90),
+  lng: z.number().finite().min(-180).max(180),
+  state: z.string().trim().min(2).max(80),
+  lga: z.string().trim().min(2).max(80),
+}).strict();
+const SecurityReportLocationSchema = LocationUpdateSchema.extend({
+  accuracyMeters: z.number().finite().min(0).optional(),
+});
+const SecurityReportSchema = z.object({
+  deviceId: z.string().min(1).max(100),
+  consent: z.literal(true),
+  description: z.string().trim().min(10).max(1000),
+  location: SecurityReportLocationSchema,
+  idempotencyKey: z.string().min(1).max(100),
+}).strict();
+const AgencyUserCreateSchema = z.object({
+  agencyId: z.string().trim().min(1).max(100).regex(/^[A-Za-z0-9_-]+$/),
+  username: z.string().trim().min(3).max(64).regex(/^[A-Za-z0-9._-]+$/)
+    .transform((username) => username.toLowerCase()),
+  password: z.string().min(12).max(256),
+  role: z.enum(['dispatcher', 'supervisor', 'admin']),
+}).strict();
+const SECURITY_REPORT_RETENTION_MS = 7 * 24 * 60 * 60_000;
 
 export function classifyTapCount(tapCount) {
   if (tapCount === 3) return 'security';
@@ -54,6 +81,7 @@ function verifyPin(pin, encoded) {
 function publicAlert(alert) {
   return {
     id: alert.id,
+    deviceId: alert.deviceId,
     type: alert.type,
     createdAt: alert.createdAt,
     lat: alert.lat,
@@ -63,7 +91,22 @@ function publicAlert(alert) {
     agencyId: alert.agencyId,
     escalated: alert.escalated,
     acceptedAt: alert.acceptedAt,
-    duress: alert.duress,
+    cancelledAt: alert.cancelledAt,
+    status: alert.status,
+    supervisorFlaggedAt: alert.supervisorFlaggedAt,
+  };
+}
+
+function publicSecurityReport(report) {
+  return {
+    id: report.id,
+    description: report.description,
+    lat: report.lat,
+    lng: report.lng,
+    accuracyMeters: report.accuracyMeters ?? null,
+    state: report.state,
+    lga: report.lga,
+    createdAt: report.createdAt,
   };
 }
 
@@ -72,10 +115,10 @@ export class AlertService {
     repository,
     pubsub,
     sms,
-    escalationTimeoutMs = 30_000,
+    escalationTimeoutMs = 45_000,
     retryBaseMs = 1000,
     now = Date.now,
-    mediaTokenSecret = 'local-media-token-secret-change-before-deploy',
+    liveKit = null,
     agencyTokenSecret = 'local-agency-token-secret-change-before-deploy',
     logger = (entry) => process.stdout.write(`${JSON.stringify(entry)}\n`),
   }) {
@@ -85,9 +128,11 @@ export class AlertService {
     this.escalationTimeoutMs = escalationTimeoutMs;
     this.retryBaseMs = retryBaseMs;
     this.now = now;
-    this.mediaTokenSecret = mediaTokenSecret;
+    this.liveKit = liveKit;
     this.agencyTokenSecret = agencyTokenSecret;
     this.logger = logger;
+    this.viewAuditCooldownMs = 60_000;
+    this.lastViewAuditAt = new Map();
   }
 
   async saveDeviceSetup(input) {
@@ -149,7 +194,7 @@ export class AlertService {
       lga: location.lga,
     }, candidates, setup.contacts, now, now + this.escalationTimeoutMs);
 
-    await this.dispatchPushEvents(alert.id, candidates.slice(0, 1));
+    await this.dispatchPushEvents(alert.id, candidates);
     if (!candidates.length) {
       await this.publish('agency:unassigned', { type: 'unassigned', alertId: alert.id });
       this.logger({ event: 'alert_unrouted', alertType: type });
@@ -159,27 +204,84 @@ export class AlertService {
     return publicAlert(alert);
   }
 
+  async createSecurityReport(input) {
+    const parsed = SecurityReportSchema.safeParse(input);
+    if (!parsed.success) throw new TypeError('invalid security report');
+    const { description, idempotencyKey, location } = parsed.data;
+    const now = this.now();
+    const existing = await this.repository.findSecurityReportByIdempotency(
+      input.deviceId, idempotencyKey, now,
+    );
+    if (existing) {
+      return { ...publicSecurityReport(existing), routed: true };
+    }
+    const candidates = await this.repository.findEligibleAgencies(
+      'security', location.state, location.lga,
+    );
+    if (!candidates.length) {
+      this.logger({ event: 'security_report_unrouted' });
+      return { routed: false };
+    }
+    const result = await this.repository.createSecurityReport({
+      id: randomUUID(),
+      deviceId: input.deviceId,
+      idempotencyKey,
+      description,
+      lat: location.lat,
+      lng: location.lng,
+      accuracyMeters: location.accuracyMeters ?? null,
+      state: location.state,
+      lga: location.lga,
+      consentedAt: new Date(now),
+      createdAt: new Date(now),
+      expiresAt: new Date(now + SECURITY_REPORT_RETENTION_MS),
+    }, candidates, now);
+    if (result.created) {
+      for (const candidate of candidates) {
+        await this.publish(`agency:${candidate.id}`, {
+          type: 'report-created',
+          reportId: result.report.id,
+        });
+      }
+      this.logger({
+        event: 'security_report_created',
+        routed: true,
+      });
+    }
+    return {
+      ...publicSecurityReport(result.report),
+      routed: true,
+    };
+  }
+
+  async listSecurityReports(principal) {
+    return this.repository.listSecurityReportsForAgency(principal.agencyId, this.now());
+  }
+
   async cancelAlert(alertId, deviceId, pin) {
     const alert = await this.repository.findActiveAlert(alertId);
     const setup = await this.repository.getDeviceSetup(deviceId);
-    if (!alert || alert.deviceId !== deviceId || !setup) {
-      return { accepted: false, duress: false };
+    if (!alert || alert.deviceId !== deviceId || !setup || alert.cancelledAt) {
+      return { accepted: false };
     }
     if (verifyPin(pin, setup.duress_pin_hash)) {
-      const flagged = await this.repository.setDuress(alertId, deviceId);
-      if (!flagged) return { accepted: false, duress: false };
+      const flagged = await this.repository.setDuress(alertId, deviceId, this.now());
+      if (!flagged) return { accepted: false };
       for (const candidate of alert.routeCandidates || []) {
-        const published = await this.publish(`agency:${candidate.id}`, { type: 'duress', alertId });
+        const published = await this.publish(
+          `agency:${candidate.id}`, { type: 'alert-updated', alertId },
+        );
         if (published) {
-          await this.repository.markAgencyPushDelivered(alertId, candidate.id, 'duress', this.now());
+          await this.repository.markAgencyPushDelivered(
+            alertId, candidate.id, 'alert-updated', this.now(),
+          );
         }
       }
-      this.logger({ event: 'alert_duress_pin', alertType: alert.type });
-      return { accepted: true, duress: true };
+      return { accepted: true };
     }
-    if (!verifyPin(pin, setup.cancel_pin_hash)) return { accepted: false, duress: false };
-    const closed = await this.repository.cancelAlert(alertId, deviceId, this.now());
-    if (!closed) return { accepted: false, duress: false };
+    if (!verifyPin(pin, setup.cancel_pin_hash)) return { accepted: false };
+    const cancelled = await this.repository.cancelAlert(alertId, deviceId, this.now());
+    if (!cancelled) return { accepted: false };
     for (const candidate of alert.routeCandidates || []) {
       const published = await this.publish(`agency:${candidate.id}`, { type: 'cancelled', alertId });
       if (published) {
@@ -187,11 +289,22 @@ export class AlertService {
       }
     }
     this.logger({ event: 'alert_cancelled', alertType: alert.type });
-    return { accepted: true, duress: false };
+    return { accepted: true };
   }
 
   async acceptAlert(alertId, principal) {
-    return this.repository.acceptAlert(alertId, principal, this.now());
+    const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
+    if (!alert) return this.repository.acceptAlert(alertId, principal, this.now());
+    const accepted = await this.repository.acceptAlert(alertId, principal, this.now());
+    if (!accepted) return false;
+    for (const candidate of alert.routeCandidates || []) {
+      const eventType = candidate.id === principal.agencyId ? 'accepted' : 'accepted-elsewhere';
+      const published = await this.publish(`agency:${candidate.id}`, { type: eventType, alertId });
+      if (published) {
+        await this.repository.markAgencyPushDelivered(alertId, candidate.id, eventType, this.now());
+      }
+    }
+    return true;
   }
 
   async authenticateAgency(username, password, code) {
@@ -212,38 +325,290 @@ export class AlertService {
     };
   }
 
+  async authenticatePlatform(username, password, code) {
+    const user = await this.repository.getPlatformUser(username.trim().toLowerCase());
+    if (!user || !user.enabled || !verifyPassword(password, user.password_hash)) return null;
+    const counter = matchingTotpCounter(user.totp_secret, code, this.now());
+    if (counter === null || !(await this.repository.consumePlatformTotpCounter(user.id, counter))) {
+      return null;
+    }
+    const principal = {
+      userId: user.id,
+      role: 'superadmin',
+      ...(user.email ? { email: user.email } : {}),
+      ...(user.display_name ? { displayName: user.display_name } : {}),
+    };
+    return {
+      principal,
+      token: issuePlatformToken(principal, this.agencyTokenSecret, this.now()),
+    };
+  }
+
+  async listPlatformAgencies() {
+    return this.repository.listAgencies();
+  }
+
+  async listPlatformAgencyUsers() {
+    return this.repository.listAgencyUsers();
+  }
+
+  async createPlatformAgencyUser(input) {
+    const parsed = AgencyUserCreateSchema.safeParse(input);
+    if (!parsed.success) {
+      throw Object.assign(new TypeError('invalid_agency_user'), { status: 400 });
+    }
+    const { agencyId, username, password, role } = parsed.data;
+    const agency = await this.repository.getAgency(agencyId);
+    if (!agency || !agency.enabled) {
+      throw Object.assign(new Error('agency_unavailable'), { status: 400 });
+    }
+    if (await this.repository.getAgencyUser(username)
+        || await this.repository.getPlatformUser(username)) {
+      throw Object.assign(new Error('username_unavailable'), { status: 409 });
+    }
+
+    const id = randomUUID();
+    const totpSecret = createTotpSecret();
+    const label = encodeURIComponent(`FirstMinute:${username}`);
+    const query = new URLSearchParams({
+      secret: totpSecret,
+      issuer: 'FirstMinute',
+      algorithm: 'SHA1',
+      digits: '6',
+      period: '30',
+    });
+    try {
+      await this.repository.createAgencyUser({
+        id,
+        agencyId,
+        username,
+        passwordHash: hashPassword(password),
+        totpSecret,
+        role,
+      });
+    } catch (error) {
+      if (error.code === '23505') {
+        throw Object.assign(new Error('username_unavailable'), { status: 409 });
+      }
+      throw error;
+    }
+    return {
+      id,
+      username,
+      agencyId,
+      agencyName: agency.name,
+      role,
+      totpSecret,
+      otpauthUri: `otpauth://totp/${label}?${query}`,
+    };
+  }
+
   async closeAlert(alertId, principal, outcome = 'closed') {
     return this.repository.closeAlert(alertId, principal, outcome, this.now());
   }
 
   async getAlert(alertId, principal) {
-    return this.repository.getAlertForAgency(alertId, principal.agencyId);
+    const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
+    if (alert) await this.recordAlertView(alertId, principal);
+    return alert;
   }
 
   async listAlerts(principal) {
-    return this.repository.listAlertsForAgency(principal.agencyId);
+    const alerts = await this.repository.listAlertsForAgency(principal.agencyId);
+    for (const alert of alerts) await this.recordAlertView(alert.id, principal);
+    return alerts;
+  }
+
+  async recordAlertView(alertId, principal) {
+    const key = `${principal.userId}:${alertId}`;
+    const now = this.now();
+    const lastView = this.lastViewAuditAt.get(key);
+    if (lastView !== undefined && now - lastView < this.viewAuditCooldownMs) return;
+    await this.repository.recordDispatcherAttempt(alertId, principal, 'view', now);
+    this.lastViewAuditAt.set(key, now);
+  }
+
+  async updateAlertLocation(alertId, deviceId, location) {
+    const parsed = LocationUpdateSchema.safeParse(location);
+    if (!parsed.success) throw new TypeError('invalid location update');
+    const alert = await this.repository.findActiveAlert(alertId);
+    if (!alert || alert.deviceId !== deviceId || alert.cancelledAt) return false;
+    const updated = await this.repository.updateAlertLocation(
+      alertId, deviceId, parsed.data, this.now(),
+    );
+    if (!updated) return false;
+    for (const candidate of alert.routeCandidates || []) {
+      const published = await this.publish(
+        `agency:${candidate.id}`, { type: 'alert-updated', alertId },
+      );
+      if (published) {
+        await this.repository.markAgencyPushDelivered(
+          alertId, candidate.id, 'alert-updated', this.now(),
+        );
+      }
+    }
+    return true;
   }
 
   async requestMediaToken(alertId, principal) {
     const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
-    if (!alert?.acceptedAt) {
+    if (!alert?.acceptedAt || alert.status !== 'active' || alert.cancelledAt) {
       await this.repository.recordDispatcherAttempt(
         alertId, principal, 'media-token-denied', this.now(),
       );
       return null;
     }
+    if (!this.liveKit) {
+      throw Object.assign(new Error('LiveKit Cloud is not configured on the alert API'), {
+        code: 'media_provider_not_configured',
+        status: 503,
+      });
+    }
     await this.repository.recordDispatcherAction(alertId, principal, 'media-token-requested', this.now());
-    const expiresAt = this.now() + 60_000;
-    const payload = Buffer.from(JSON.stringify({
+    const requestId = randomUUID();
+    const createdAt = this.now();
+    const expiresAt = createdAt + 60_000;
+    await this.repository.createMediaToken({
+      id: requestId,
       alertId,
       agencyId: principal.agencyId,
       dispatcherId: principal.userId,
-      purpose: 'media-request',
-      exp: expiresAt,
-    })).toString('base64url');
-    const { createHmac } = await import('node:crypto');
-    const signature = createHmac('sha256', this.mediaTokenSecret).update(payload).digest('base64url');
-    return { token: `${payload}.${signature}`, expiresAt };
+      tokenHash: createHash('sha256').update(randomBytes(32)).digest('hex'),
+      expiresAt,
+      createdAt,
+    });
+    return { requestId, expiresAt };
+  }
+
+  async getPendingMediaRequest(alertId, deviceId) {
+    const alert = await this.repository.findActiveAlert(alertId);
+    if (!alert || alert.deviceId !== deviceId || alert.status !== 'active' || alert.cancelledAt) {
+      return null;
+    }
+    const requests = await this.repository.listMediaTokens(alertId);
+    const pending = requests
+      .filter((request) => request.deviceResponse === 'pending'
+        && new Date(request.expiresAt).getTime() > this.now())
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
+    if (!pending) return null;
+    return {
+      requestId: pending.id,
+      requestedAt: pending.createdAt,
+      expiresAt: pending.expiresAt,
+    };
+  }
+
+  async getDeviceMediaStatus(alertId, deviceId) {
+    const alert = await this.repository.findActiveAlert(alertId);
+    if (!alert || alert.deviceId !== deviceId || alert.cancelledAt) {
+      return { alertActive: false, request: null };
+    }
+    const requests = await this.repository.listMediaTokens(alertId);
+    const latest = requests
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
+    if (!latest) return { alertActive: true, request: null };
+    const expired = latest.deviceResponse === 'pending'
+      && new Date(latest.expiresAt).getTime() <= this.now();
+    return {
+      alertActive: true,
+      request: {
+        requestId: latest.id,
+        requestedAt: latest.createdAt,
+        expiresAt: latest.expiresAt,
+        status: expired ? 'expired' : latest.deviceResponse || 'pending',
+      },
+    };
+  }
+
+  async respondToMediaRequest(alertId, requestId, deviceId, decision) {
+    if (!['accepted', 'declined'].includes(decision)) {
+      throw new TypeError('invalid media consent decision');
+    }
+    if (decision === 'accepted' && !this.liveKit) {
+      throw Object.assign(new Error('LiveKit Cloud is not configured on the alert API'), {
+        code: 'media_provider_not_configured',
+        status: 503,
+      });
+    }
+    const token = decision === 'accepted'
+      ? await this.liveKit.createParticipantToken({ alertId, role: 'device' })
+      : null;
+    const updated = await this.repository.updateMediaRequestResponse({
+      alertId,
+      requestId,
+      deviceId,
+      response: decision,
+      now: this.now(),
+    });
+    if (!updated) return null;
+    return decision === 'accepted' ? { accepted: true, ...token } : { accepted: false };
+  }
+
+  async stopDeviceMediaRequest(alertId, requestId, deviceId) {
+    return this.repository.updateMediaRequestResponse({
+      alertId,
+      requestId,
+      deviceId,
+      response: 'stopped',
+      now: this.now(),
+    });
+  }
+
+  async getMediaRequestStatus(alertId, principal) {
+    const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
+    if (!alert?.acceptedAt || alert.status !== 'active' || alert.cancelledAt) return null;
+    const requests = await this.repository.listMediaTokens(alertId);
+    const latest = requests
+      .sort((left, right) => new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime())[0];
+    if (!latest) return { request: null };
+    const expired = latest.deviceResponse === 'pending'
+      && new Date(latest.expiresAt).getTime() <= this.now();
+    return {
+      request: {
+        requestId: latest.id,
+        requestedAt: latest.createdAt,
+        expiresAt: latest.expiresAt,
+        status: expired ? 'expired' : latest.deviceResponse || 'pending',
+      },
+    };
+  }
+
+  async createAgencyMediaSession(alertId, requestId, principal) {
+    if (!this.liveKit) {
+      throw Object.assign(new Error('LiveKit Cloud is not configured on the alert API'), {
+        code: 'media_provider_not_configured',
+        status: 503,
+      });
+    }
+    const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
+    if (!alert?.acceptedAt || alert.status !== 'active' || alert.cancelledAt) return null;
+    const requests = await this.repository.listMediaTokens(alertId);
+    const request = requests.find((item) => item.id === requestId
+      && item.agencyId === principal.agencyId
+      && item.deviceResponse === 'accepted');
+    if (!request) return null;
+    const token = await this.liveKit.createParticipantToken({ alertId, role: 'agency' });
+    await this.repository.recordDispatcherAction(
+      alertId, principal, 'media-session-joined', this.now(),
+    );
+    return token;
+  }
+
+  async stopAgencyMediaRequest(alertId, requestId, principal) {
+    const alert = await this.repository.getAlertForAgency(alertId, principal.agencyId);
+    if (!alert?.acceptedAt || alert.status !== 'active' || alert.cancelledAt) return false;
+    const stopped = await this.repository.stopMediaRequestForAgency({
+      alertId,
+      requestId,
+      agencyId: principal.agencyId,
+      now: this.now(),
+    });
+    if (stopped) {
+      await this.repository.recordDispatcherAction(
+        alertId, principal, 'media-session-stopped', this.now(),
+      );
+    }
+    return stopped;
   }
 
   async escalateOverdue() {
@@ -251,12 +616,14 @@ export class AlertService {
     let rerouted = 0;
     for (const alert of overdue) {
       const candidates = Array.isArray(alert.routeCandidates) ? alert.routeCandidates : [];
-      const next = candidates[alert.routeIndex + 1];
+      const hotlineIndex = candidates.findIndex((candidate) => candidate.role === 'hotline');
+      const nextIndex = hotlineIndex >= 0 ? hotlineIndex : alert.routeIndex + 1;
+      const next = candidates[nextIndex];
       if (!next) continue;
       const changed = await this.repository.rerouteAlert(
         alert.id,
         next,
-        alert.routeIndex + 1,
+        nextIndex,
         this.now(),
         this.now() + this.escalationTimeoutMs,
       );
@@ -320,6 +687,24 @@ export class AlertService {
       throw new TypeError('retention must be at least one minute');
     }
     return this.repository.pruneExpiredData(this.now() - retentionMs, this.now());
+  }
+
+  async flagOverdueAlerts(maxOpenMs = 24 * 60 * 60_000) {
+    if (!Number.isSafeInteger(maxOpenMs) || maxOpenMs < 60_000) {
+      throw new TypeError('supervisor flag threshold must be at least one minute');
+    }
+    const flagged = await this.repository.flagOverdueAlerts(
+      this.now() - maxOpenMs, this.now(),
+    );
+    for (const alert of flagged) {
+      if (alert.agency_id) {
+        await this.publish(`agency:${alert.agency_id}`, {
+          type: 'supervisor-flagged',
+          alertId: alert.id,
+        });
+      }
+    }
+    return flagged.length;
   }
 
   async publish(topic, event) {

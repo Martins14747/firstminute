@@ -43,6 +43,56 @@
           "401": { "$ref": "#/components/responses/Error" }
         }
       },
+      "/v1/device/alerts/{alertId}/media-request": {
+        "get": {
+          "operationId": "getDeviceMediaRequest",
+          "security": [{ "DeviceSignature": [] }],
+          "parameters": [{
+            "name": "alertId", "in": "path", "required": true,
+            "schema": { "type": "string" }
+          }],
+          "responses": {
+            "200": {
+              "description": "Current request status for the signed-in device",
+              "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DeviceMediaStatus" } } }
+            },
+            "401": { "$ref": "#/components/responses/Error" }
+          }
+        }
+      },
+      "/v1/device/alerts/{alertId}/media-request/{requestId}/respond": {
+        "post": {
+          "operationId": "respondToMediaRequest",
+          "security": [{ "DeviceSignature": [] }],
+          "parameters": [
+            { "name": "alertId", "in": "path", "required": true, "schema": { "type": "string" } },
+            { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "requestBody": {
+            "required": true,
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaConsentDecision" } } }
+          },
+          "responses": {
+            "200": { "description": "Consent recorded; publisher credentials are returned only after approval" },
+            "409": { "$ref": "#/components/responses/Error" },
+            "503": { "$ref": "#/components/responses/Error" }
+          }
+        }
+      },
+      "/v1/device/alerts/{alertId}/media-request/{requestId}/stop": {
+        "post": {
+          "operationId": "stopDeviceMediaRequest",
+          "security": [{ "DeviceSignature": [] }],
+          "parameters": [
+            { "name": "alertId", "in": "path", "required": true, "schema": { "type": "string" } },
+            { "name": "requestId", "in": "path", "required": true, "schema": { "type": "string" } }
+          ],
+          "responses": {
+            "200": { "description": "Device ended its approved media session" },
+            "409": { "$ref": "#/components/responses/Error" }
+          }
+        }
+      },
       "post": {
         "operationId": "saveDeviceSetup",
         "security": [{ "DeviceSignature": [] }],
@@ -65,9 +115,30 @@
           "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateAlertInput" } } }
         },
         "responses": {
+          "200": {
+            "description": "No eligible security agency matched; report was not retained",
+            "content": { "application/json": { "schema": { "type": "object", "required": ["routed"], "properties": { "routed": { "type": "boolean", "const": false } } } } }
+          },
           "201": {
             "description": "Persisted alert",
             "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Alert" } } }
+          },
+          "400": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/reports": {
+      "post": {
+        "operationId": "createSecurityReport",
+        "security": [{ "DeviceSignature": [] }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CreateSecurityReportInput" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Informational report retained for up to seven days",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SecurityReport" } } }
           },
           "400": { "$ref": "#/components/responses/Error" }
         }
@@ -120,6 +191,18 @@
         }
       }
     },
+    "/v1/agency/reports": {
+      "get": {
+        "operationId": "listAgencySecurityReports",
+        "security": [{ "BearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Unexpired security reports routed to the authenticated agency jurisdiction",
+            "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/SecurityReport" } } } }
+          }
+        }
+      }
+    },
     "/v1/agency/alerts/{alertId}": {
       "get": {
         "operationId": "getAgencyAlert",
@@ -158,7 +241,7 @@
     },
     "/v1/agency/alerts/{alertId}/media-token": {
       "post": {
-        "operationId": "requestMediaToken",
+        "operationId": "requestMediaAccess",
         "security": [{ "BearerAuth": [] }],
         "parameters": [{
           "name": "alertId", "in": "path", "required": true,
@@ -166,10 +249,62 @@
         }],
         "responses": {
           "200": {
-            "description": "Short-lived token for the accepting agency only",
-            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaToken" } } }
+            "description": "Short-lived device-consent request; no media token is issued yet",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaRequest" } } }
           },
+          "404": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/media-request": {
+      "get": {
+        "operationId": "getAgencyMediaRequestStatus",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "responses": {
+          "200": { "description": "Device consent status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgencyMediaStatus" } } } },
           "404": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/media-session": {
+      "post": {
+        "operationId": "joinAgencyMediaSession",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaSessionInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Short-lived subscribe-only LiveKit token", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/LiveKitSession" } } } },
+          "409": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/v1/agency/alerts/{alertId}/media-request/stop": {
+      "post": {
+        "operationId": "stopAgencyMediaRequest",
+        "security": [{ "BearerAuth": [] }],
+        "parameters": [{
+          "name": "alertId", "in": "path", "required": true,
+          "schema": { "type": "string" }
+        }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MediaSessionInput" } } }
+        },
+        "responses": {
+          "200": { "description": "Device session marked stopped; device disconnects on its next status poll" },
+          "409": { "$ref": "#/components/responses/Error" }
         }
       }
     },
@@ -271,6 +406,43 @@
         },
         "additionalProperties": false
       },
+      "CreateSecurityReportInput": {
+        "type": "object",
+        "required": ["consent", "description", "location", "idempotencyKey"],
+        "properties": {
+          "consent": { "type": "boolean", "const": true },
+          "description": { "type": "string", "minLength": 10, "maxLength": 1000 },
+          "location": {
+            "type": "object",
+            "required": ["lat", "lng", "state", "lga"],
+            "properties": {
+              "lat": { "type": "number", "minimum": -90, "maximum": 90 },
+              "lng": { "type": "number", "minimum": -180, "maximum": 180 },
+              "accuracyMeters": { "type": "number", "minimum": 0, "description": "Optional device-reported GPS accuracy radius in meters." },
+              "state": { "type": "string", "minLength": 2, "maxLength": 80 },
+              "lga": { "type": "string", "minLength": 2, "maxLength": 80 }
+            },
+            "additionalProperties": false
+          },
+          "idempotencyKey": { "type": "string", "minLength": 1, "maxLength": 100 }
+        },
+        "additionalProperties": false
+      },
+      "SecurityReport": {
+        "type": "object",
+        "required": ["id", "description", "lat", "lng", "accuracyMeters", "state", "lga", "createdAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "description": { "type": "string" },
+          "lat": { "type": "number" },
+          "lng": { "type": "number" },
+          "accuracyMeters": { "type": ["number", "null"], "description": "Device-reported GPS accuracy radius in meters, or null when unavailable." },
+          "state": { "type": "string" },
+          "lga": { "type": "string" },
+          "createdAt": { "type": "string", "format": "date-time" },
+          "routed": { "type": "boolean", "description": "Present only on submission response." }
+        }
+      },
       "Alert": {
         "type": "object",
         "required": ["id", "type", "createdAt", "agencyId", "escalated", "duress"],
@@ -326,12 +498,64 @@
         "properties": { "outcome": { "type": "string", "maxLength": 40 } },
         "additionalProperties": false
       },
-      "MediaToken": {
+      "MediaRequest": {
         "type": "object",
-        "required": ["token", "expiresAt"],
+        "required": ["requestId", "expiresAt"],
         "properties": {
-          "token": { "type": "string" },
+          "requestId": { "type": "string" },
           "expiresAt": { "type": "integer" }
+        }
+      },
+      "MediaConsentDecision": {
+        "type": "object",
+        "required": ["decision"],
+        "properties": { "decision": { "type": "string", "enum": ["accepted", "declined"] } },
+        "additionalProperties": false
+      },
+      "MediaSessionInput": {
+        "type": "object",
+        "required": ["requestId"],
+        "properties": { "requestId": { "type": "string" } },
+        "additionalProperties": false
+      },
+      "LiveKitSession": {
+        "type": "object",
+        "required": ["serverUrl", "token"],
+        "properties": { "serverUrl": { "type": "string", "format": "uri" }, "token": { "type": "string" } }
+      },
+      "DeviceMediaStatus": {
+        "type": "object",
+        "required": ["alertActive", "request"],
+        "properties": {
+          "alertActive": { "type": "boolean" },
+          "request": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MediaStatus" },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "AgencyMediaStatus": {
+        "type": "object",
+        "required": ["request"],
+        "properties": {
+          "request": {
+            "anyOf": [
+              { "$ref": "#/components/schemas/MediaStatus" },
+              { "type": "null" }
+            ]
+          }
+        }
+      },
+      "MediaStatus": {
+        "type": "object",
+        "required": ["requestId", "requestedAt", "expiresAt", "status"],
+        "properties": {
+          "requestId": { "type": "string" },
+          "requestedAt": { "type": "string", "format": "date-time" },
+          "expiresAt": { "type": "string", "format": "date-time" },
+          "status": { "type": "string", "enum": ["pending", "accepted", "declined", "stopped", "expired"] }
         }
       }
     }

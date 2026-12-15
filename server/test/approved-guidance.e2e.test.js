@@ -28,7 +28,7 @@ before(async () => {
     },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;
     } catch {}

@@ -4,12 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/server.js",
+    "dev": "node --import tsx --import ../../server/loadEnv.ts src/server.js",
     "start": "node src/server.js",
     "test": "node --test test/*.test.js"
   },
   "dependencies": {
-    "@firstminute/shared": "*"
+    "@firstminute/shared": "*",
+    "esbuild": "^0.25.5",
+    "livekit-client": "^2.15.6"
   },
   "engines": {
     "node": ">=20.0.0"

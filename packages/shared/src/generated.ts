@@ -68,6 +68,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["createSecurityReport"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/alerts/{alertId}/cancel": {
         parameters: {
             query?: never;
@@ -108,6 +124,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listAgencyAlerts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agency/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listAgencySecurityReports"];
         put?: never;
         post?: never;
         delete?: never;
@@ -173,7 +205,55 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["requestMediaToken"];
+        post: operations["requestMediaAccess"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agency/alerts/{alertId}/media-request": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAgencyMediaRequestStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agency/alerts/{alertId}/media-session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["joinAgencyMediaSession"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/agency/alerts/{alertId}/media-request/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["stopAgencyMediaRequest"];
         delete?: never;
         options?: never;
         head?: never;
@@ -245,6 +325,34 @@ export interface components {
             };
             idempotencyKey: string;
         };
+        CreateSecurityReportInput: {
+            /** @constant */
+            consent: true;
+            description: string;
+            location: {
+                lat: number;
+                lng: number;
+                /** @description Optional device-reported GPS accuracy radius in meters. */
+                accuracyMeters?: number;
+                state: string;
+                lga: string;
+            };
+            idempotencyKey: string;
+        };
+        SecurityReport: {
+            id: string;
+            description: string;
+            lat: number;
+            lng: number;
+            /** @description Device-reported GPS accuracy radius in meters, or null when unavailable. */
+            accuracyMeters: number | null;
+            state: string;
+            lga: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description Present only on submission response. */
+            routed?: boolean;
+        };
         Alert: {
             id: string;
             /** @enum {string} */
@@ -282,9 +390,37 @@ export interface components {
         CloseInput: {
             outcome?: string;
         };
-        MediaToken: {
-            token: string;
+        MediaRequest: {
+            requestId: string;
             expiresAt: number;
+        };
+        MediaConsentDecision: {
+            /** @enum {string} */
+            decision: "accepted" | "declined";
+        };
+        MediaSessionInput: {
+            requestId: string;
+        };
+        LiveKitSession: {
+            /** Format: uri */
+            serverUrl: string;
+            token: string;
+        };
+        DeviceMediaStatus: {
+            alertActive: boolean;
+            request: components["schemas"]["MediaStatus"] | null;
+        };
+        AgencyMediaStatus: {
+            request: components["schemas"]["MediaStatus"] | null;
+        };
+        MediaStatus: {
+            requestId: string;
+            /** Format: date-time */
+            requestedAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            /** @enum {string} */
+            status: "pending" | "accepted" | "declined" | "stopped" | "expired";
         };
     };
     responses: {
@@ -405,6 +541,18 @@ export interface operations {
             };
         };
         responses: {
+            /** @description No eligible security agency matched; report was not retained */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @constant */
+                        routed: false;
+                    };
+                };
+            };
             /** @description Persisted alert */
             201: {
                 headers: {
@@ -412,6 +560,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"];
+                };
+            };
+            400: components["responses"]["Error"];
+        };
+    };
+    createSecurityReport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSecurityReportInput"];
+            };
+        };
+        responses: {
+            /** @description Informational report retained for up to seven days */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityReport"];
                 };
             };
             400: components["responses"]["Error"];
@@ -487,6 +660,26 @@ export interface operations {
             };
         };
     };
+    listAgencySecurityReports: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Unexpired security reports routed to the authenticated agency jurisdiction */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SecurityReport"][];
+                };
+            };
+        };
+    };
     getAgencyAlert: {
         parameters: {
             query?: never;
@@ -554,7 +747,7 @@ export interface operations {
             409: components["responses"]["Error"];
         };
     };
-    requestMediaToken: {
+    requestMediaAccess: {
         parameters: {
             query?: never;
             header?: never;
@@ -565,16 +758,93 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Short-lived token for the accepting agency only */
+            /** @description Short-lived device-consent request; no media token is issued yet */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MediaToken"];
+                    "application/json": components["schemas"]["MediaRequest"];
                 };
             };
             404: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    getAgencyMediaRequestStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Device consent status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgencyMediaStatus"];
+                };
+            };
+            404: components["responses"]["Error"];
+        };
+    };
+    joinAgencyMediaSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaSessionInput"];
+            };
+        };
+        responses: {
+            /** @description Short-lived subscribe-only LiveKit token */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LiveKitSession"];
+                };
+            };
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+        };
+    };
+    stopAgencyMediaRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                alertId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MediaSessionInput"];
+            };
+        };
+        responses: {
+            /** @description Device session marked stopped; device disconnects on its next status poll */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
         };
     };
     subscribeAgencyEvents: {

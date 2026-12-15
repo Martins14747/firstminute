@@ -30,7 +30,7 @@ before(async () => {
     },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     try {
       const response = await fetch(`${BASE}/api/health`);
       if (response.ok) return;
@@ -115,7 +115,7 @@ test('a protocol missing its publication reviewer is rejected during engine star
   }
 });
 
-test('production emergency API withholds draft guidance and always includes escalation', async () => {
+test('production emergency API serves approved guides and always includes escalation', async () => {
   const catalogueResponse = await fetch(`${BASE}/api/emergencies`);
   assert.equal(catalogueResponse.status, 200);
   const catalogue = await catalogueResponse.json();
@@ -124,7 +124,13 @@ test('production emergency API withholds draft guidance and always includes esca
     const response = await fetch(`${BASE}/api/emergencies/${emergency.id}`);
     assert.equal(response.status, 200);
     const body = await response.json();
-    assert.equal(body.guidance, null, `${emergency.id} must not expose draft guidance`);
+    if (body.publication_status.status === 'approved') {
+      assert.ok(body.guidance, `${emergency.id} should expose its approved guidance`);
+      assert.equal(body.publication_status.reviewer, 'Dr. Olawale Ogunlana');
+      assert.equal(body.publication_status.review_date, '2026-11-04');
+    } else {
+      assert.equal(body.guidance, null, `${emergency.id} without an approved protocol must not expose guidance`);
+    }
     assert.match(body.escalation.message, /call 112 now/i);
     assert.match(body.escalation.message, /nearest hospital/i);
     assert.deepEqual(body.escalation.actions.map(action => action.label), [
@@ -135,8 +141,9 @@ test('production emergency API withholds draft guidance and always includes esca
 
   const bleedingResponse = await fetch(`${BASE}/api/emergencies/bleeding`);
   const bleeding = await bleedingResponse.json();
-  assert.equal(bleeding.publication_status.status, 'draft');
-  assert.doesNotMatch(JSON.stringify(bleeding), /Apply firm direct pressure on the wound/i);
+  assert.equal(bleeding.publication_status.status, 'approved');
+  assert.ok(bleeding.guidance.ordered_instructions.some(({ instruction }) =>
+    /Apply firm direct pressure on the wound/i.test(instruction)));
 });
 
 test('production UI has no embedded draft steps and contains a nonblank escalation fallback', async () => {

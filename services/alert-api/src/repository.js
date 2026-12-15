@@ -31,6 +31,27 @@ function mapAlert(row) {
     acceptBy: row.accept_by,
     escalated: row.escalated,
     duress: row.duress,
+    cancelledAt: row.cancelled_at,
+    supervisorFlaggedAt: row.supervisor_flagged_at,
+    status: row.cancelled_at ? 'cancelled' : row.status,
+  };
+}
+
+function mapSecurityReport(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    deviceId: row.device_id,
+    idempotencyKey: row.idempotency_key,
+    description: row.description,
+    lat: row.lat,
+    lng: row.lng,
+    accuracyMeters: row.accuracy_meters == null ? null : Number(row.accuracy_meters),
+    state: row.jurisdiction_state,
+    lga: row.jurisdiction_lga,
+    consentedAt: row.consented_at,
+    createdAt: row.created_at,
+    expiresAt: row.expires_at,
   };
 }
 
@@ -143,12 +164,15 @@ export class PostgresRepository {
         }
       }
       for (const [role, alertTypes] of entries) {
+        const rolePriority = typeof priority === 'object'
+          ? priority[role] ?? 100
+          : priority;
         for (const alertType of alertTypes) {
           await client.query(
             `INSERT INTO agency_routes (agency_id, agency_role, alert_type, priority)
              VALUES ($1, $2, $3, $4) ON CONFLICT (agency_id, agency_role, alert_type)
              DO UPDATE SET priority = EXCLUDED.priority`,
-            [id, role, alertType, priority],
+            [id, role, alertType, rolePriority],
           );
         }
       }
@@ -162,12 +186,92 @@ export class PostgresRepository {
     }
   }
 
-  async createAgencyUser({ id, agencyId, username, passwordHash, totpSecret, role }) {
-    await this.pool.query(
-      `INSERT INTO agency_users (id, agency_id, username, password_hash, totp_secret, role)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [id, agencyId, username, passwordHash, totpSecret, role],
+  async listAgencies() {
+    const result = await this.pool.query(
+      `SELECT id, name, jurisdiction_state AS state, jurisdiction_lga AS lga, enabled
+       FROM agencies ORDER BY name, id`,
     );
+    return result.rows;
+  }
+
+  async getAgency(id) {
+    const result = await this.pool.query(
+      `SELECT id, name, jurisdiction_state AS state, jurisdiction_lga AS lga, enabled
+       FROM agencies WHERE id = $1`,
+      [id],
+    );
+    return result.rows[0] || null;
+  }
+
+  async listAgencyUsers() {
+    const result = await this.pool.query(
+      `SELECT u.id, u.username, u.agency_id AS "agencyId", a.name AS "agencyName",
+              a.enabled AS "agencyEnabled", u.role, u.enabled, u.created_at AS "createdAt"
+       FROM agency_users u
+       JOIN agencies a ON a.id = u.agency_id
+       ORDER BY a.name, u.username, u.id`,
+    );
+    return result.rows;
+  }
+
+  async createAgencyUser({ id, agencyId, username, passwordHash, totpSecret, role }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('INSERT INTO auth_usernames (username) VALUES ($1)', [username]);
+      await client.query(
+        `INSERT INTO agency_users (id, agency_id, username, password_hash, totp_secret, role)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, agencyId, username, passwordHash, totpSecret, role],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async createPlatformUser({
+    id, username, email = null, displayName = null, passwordHash, totpSecret,
+  }) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('INSERT INTO auth_usernames (username) VALUES ($1)', [username]);
+      await client.query(
+        `INSERT INTO platform_users (
+           id, username, email, display_name, password_hash, totp_secret
+         ) VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, username, email, displayName, passwordHash, totpSecret],
+      );
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async getPlatformUser(username) {
+    const result = await this.pool.query(
+      `SELECT id, username, email, display_name,
+              password_hash, totp_secret, totp_last_counter, enabled
+       FROM platform_users WHERE username = $1`,
+      [username],
+    );
+    return result.rows[0] || null;
+  }
+
+  async consumePlatformTotpCounter(userId, counter) {
+    const result = await this.pool.query(
+      `UPDATE platform_users SET totp_last_counter = $2
+       WHERE id = $1 AND enabled = true AND totp_last_counter < $2 RETURNING id`,
+      [userId, counter],
+    );
+    return result.rowCount === 1;
   }
 
   async getAgencyUser(username) {
@@ -197,13 +301,92 @@ export class PostgresRepository {
        FROM agencies a
        JOIN agency_routes r ON r.agency_id = a.id
        WHERE a.enabled = true AND r.alert_type = $1
-         AND a.jurisdiction_state = $2
-         AND (a.jurisdiction_lga IS NULL OR a.jurisdiction_lga = $3)
+         AND LOWER(a.jurisdiction_state) = LOWER($2)
+         AND (a.jurisdiction_lga IS NULL OR LOWER(a.jurisdiction_lga) = LOWER($3))
        GROUP BY a.id, a.name, a.jurisdiction_state, a.jurisdiction_lga
        ORDER BY MIN(r.priority), a.id`,
       [type, state, lga],
     );
     return result.rows.map(mapAgency);
+  }
+
+  async findSecurityReportByIdempotency(deviceId, key, now) {
+    const result = await this.pool.query(
+      `SELECT * FROM security_reports
+       WHERE device_id = $1 AND idempotency_key = $2 AND expires_at > $3`,
+      [deviceId, key, new Date(now)],
+    );
+    return mapSecurityReport(result.rows[0]);
+  }
+
+  async createSecurityReport(report, _candidates, now) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(
+        `DELETE FROM security_reports
+         WHERE device_id = $1 AND idempotency_key = $2 AND expires_at <= $3`,
+        [report.deviceId, report.idempotencyKey, new Date(now)],
+      );
+      const inserted = await client.query(
+        `INSERT INTO security_reports
+          (id, device_id, idempotency_key, description, lat, lng, accuracy_meters,
+           jurisdiction_state, jurisdiction_lga, consented_at, created_at, expires_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         ON CONFLICT (device_id, idempotency_key) DO NOTHING
+         RETURNING *`,
+        [
+          report.id, report.deviceId, report.idempotencyKey, report.description,
+          report.lat, report.lng, report.accuracyMeters, report.state, report.lga, report.consentedAt,
+          report.createdAt, report.expiresAt,
+        ],
+      );
+      let row = inserted.rows[0];
+      if (!row) {
+        const existing = await client.query(
+          `SELECT * FROM security_reports WHERE device_id = $1 AND idempotency_key = $2`,
+          [report.deviceId, report.idempotencyKey],
+        );
+        row = existing.rows[0];
+      }
+      if (!row) throw new Error('security report persistence failed');
+      await client.query('COMMIT');
+      return { report: mapSecurityReport(row), created: row.id === report.id };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async listSecurityReportsForAgency(agencyId, now) {
+    const result = await this.pool.query(
+      `SELECT DISTINCT r.id, r.description, r.lat, r.lng, r.accuracy_meters,
+              r.jurisdiction_state, r.jurisdiction_lga, r.created_at
+       FROM security_reports r
+       JOIN agency_routes route
+         ON route.agency_id = $1 AND route.alert_type = 'security'
+       JOIN agencies a ON a.id = route.agency_id
+       WHERE a.enabled = true
+         AND LOWER(a.jurisdiction_state) = LOWER(r.jurisdiction_state)
+         AND (a.jurisdiction_lga IS NULL
+           OR LOWER(a.jurisdiction_lga) = LOWER(r.jurisdiction_lga))
+         AND r.expires_at > $2
+       ORDER BY r.created_at DESC
+       LIMIT 100`,
+      [agencyId, new Date(now)],
+    );
+    return result.rows.map((row) => ({
+      id: row.id,
+      description: row.description,
+      lat: row.lat,
+      lng: row.lng,
+      accuracyMeters: row.accuracy_meters == null ? null : Number(row.accuracy_meters),
+      state: row.jurisdiction_state,
+      lga: row.jurisdiction_lga,
+      createdAt: row.created_at,
+    }));
   }
 
   async findAlertByIdempotency(deviceId, key) {
@@ -245,12 +428,20 @@ export class PostgresRepository {
           now,
         });
       }
+      for (let routeIndex = 0; routeIndex < candidates.length; routeIndex++) {
+        const agency = candidates[routeIndex];
+        await client.query(
+          `INSERT INTO alert_routes (alert_id, agency_id, route_index, agency_role, priority)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [alert.id, agency.id, routeIndex, agency.role, agency.priority],
+        );
+      }
       await client.query(
         `INSERT INTO alert_locations (alert_id, recorded_at, lat, lng)
          VALUES ($1, $2, $3, $4)`,
         [alert.id, new Date(now), alert.lat, alert.lng],
       );
-      for (const agency of candidates.slice(0, 1)) {
+      for (const agency of candidates) {
         await this.insertOutbox(client, {
           alertId: alert.id,
           deviceId: alert.deviceId,
@@ -268,6 +459,36 @@ export class PostgresRepository {
         const existing = await this.findAlertByIdempotency(alert.deviceId, alert.idempotencyKey);
         if (existing) return existing;
       }
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  async updateAlertLocation(alertId, deviceId, location, now) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      const updated = await client.query(
+        `UPDATE alerts
+         SET lat = $3, lng = $4, jurisdiction_state = $5, jurisdiction_lga = $6
+         WHERE id = $1 AND device_id = $2 AND status = 'active' AND cancelled_at IS NULL
+         RETURNING id`,
+        [alertId, deviceId, location.lat, location.lng, location.state, location.lga],
+      );
+      if (!updated.rowCount) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      await client.query(
+        `INSERT INTO alert_locations (alert_id, recorded_at, lat, lng)
+         VALUES ($1, $2, $3, $4)`,
+        [alertId, new Date(now), location.lat, location.lng],
+      );
+      await client.query('COMMIT');
+      return true;
+    } catch (error) {
+      await client.query('ROLLBACK');
       throw error;
     } finally {
       client.release();
@@ -408,33 +629,40 @@ export class PostgresRepository {
   }
 
   async pruneExpiredData(cutoff, now) {
+    if (!Number.isFinite(cutoff) || !Number.isFinite(now)) {
+      throw new TypeError('retention timestamps must be valid');
+    }
+    await this.pool.query(`DELETE FROM alert_media_tokens WHERE expires_at <= $1`, [new Date(now)]);
+    await this.pool.query(
+      `DELETE FROM device_nonces WHERE created_at < $1`,
+      [new Date(now - 5 * 60_000)],
+    );
+    const reports = await this.pool.query(
+      `DELETE FROM security_reports WHERE expires_at <= $1`,
+      [new Date(now)],
+    );
+    return reports.rowCount;
+  }
+
+  async flagOverdueAlerts(cutoff, now) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
-      const expired = await client.query(
-        `SELECT id, alert_type, created_at, agency_id FROM alerts
-         WHERE status = 'active' AND created_at <= $1 FOR UPDATE`,
-        [new Date(cutoff)],
+      const result = await client.query(
+        `UPDATE alerts SET supervisor_flagged_at = $2
+         WHERE status = 'active' AND created_at <= $1 AND supervisor_flagged_at IS NULL
+         RETURNING id, alert_type, agency_id`,
+        [new Date(cutoff), new Date(now)],
       );
-      for (const alert of expired.rows) {
-        await client.query(`DELETE FROM delivery_outbox WHERE alert_id = $1`, [alert.id]);
-        await client.query(`DELETE FROM alert_contacts WHERE alert_id = $1`, [alert.id]);
-        await client.query(`DELETE FROM alert_locations WHERE alert_id = $1`, [alert.id]);
-        await client.query(`DELETE FROM alerts WHERE id = $1`, [alert.id]);
-        await client.query(
-          `INSERT INTO alert_audit
-            (alert_id, alert_type, created_at, closed_at, agency_id, dispatcher_id, outcome)
-           VALUES ($1, $2, $3, $4, $5, NULL, 'expired')
-           ON CONFLICT (alert_id) DO NOTHING`,
-          [alert.id, alert.alert_type, alert.created_at, new Date(now), alert.agency_id],
-        );
+      for (const row of result.rows) {
+        await this.insertDispatcherAction(client, row.id, {
+          agencyId: row.agency_id || 'unassigned',
+          userId: 'system',
+          role: 'supervisor',
+        }, 'supervisor-flagged', now);
       }
-      await client.query(
-        `DELETE FROM device_nonces WHERE created_at < $1`,
-        [new Date(now - 5 * 60_000)],
-      );
       await client.query('COMMIT');
-      return expired.rowCount;
+      return result.rows;
     } catch (error) {
       await client.query('ROLLBACK');
       throw error;
@@ -453,8 +681,12 @@ export class PostgresRepository {
 
   async listAlertsForAgency(agencyId) {
     const result = await this.pool.query(
-      `SELECT * FROM alerts WHERE agency_id = $1 AND status = 'active'
-       ORDER BY created_at`,
+      `SELECT DISTINCT a.* FROM alerts a
+       LEFT JOIN alert_routes r ON r.alert_id = a.id AND r.agency_id = $1
+       WHERE a.status = 'active'
+         AND ((a.accepted_at IS NULL AND (a.agency_id = $1 OR r.agency_id IS NOT NULL))
+           OR (a.accepted_at IS NOT NULL AND a.agency_id = $1))
+       ORDER BY a.created_at DESC`,
       [agencyId],
     );
     return result.rows.map(mapAlert);
@@ -462,7 +694,11 @@ export class PostgresRepository {
 
   async getAlertForAgency(id, agencyId) {
     const result = await this.pool.query(
-      `SELECT * FROM alerts WHERE id = $1 AND agency_id = $2 AND status = 'active'`,
+      `SELECT DISTINCT a.* FROM alerts a
+       LEFT JOIN alert_routes r ON r.alert_id = a.id AND r.agency_id = $2
+       WHERE a.id = $1 AND a.status = 'active'
+         AND ((a.accepted_at IS NULL AND (a.agency_id = $2 OR r.agency_id IS NOT NULL))
+           OR (a.accepted_at IS NOT NULL AND a.agency_id = $2))`,
       [id, agencyId],
     );
     return mapAlert(result.rows[0]);
@@ -473,8 +709,11 @@ export class PostgresRepository {
     try {
       await client.query('BEGIN');
       const updated = await client.query(
-        `UPDATE alerts SET accepted_at = $3
-         WHERE id = $1 AND agency_id = $2 AND status = 'active' AND accepted_at IS NULL
+        `UPDATE alerts SET agency_id = $2, accepted_at = $3
+         WHERE id = $1 AND status = 'active' AND accepted_at IS NULL
+           AND (agency_id = $2 OR id IN (
+             SELECT alert_id FROM alert_routes WHERE agency_id = $2
+           ))
          RETURNING id`,
         [id, principal.agencyId, new Date(now)],
       );
@@ -485,17 +724,19 @@ export class PostgresRepository {
       }
       await this.insertDispatcherAction(client, id, principal, 'accepted', now);
       const current = await client.query(
-        `SELECT device_id FROM alerts WHERE id = $1`,
+        `SELECT device_id, route_candidates FROM alerts WHERE id = $1`,
         [id],
       );
-      await this.insertOutbox(client, {
-        alertId: id,
-        deviceId: current.rows[0].device_id,
-        agencyId: principal.agencyId,
-        kind: 'alert-push',
-        eventType: 'accepted',
-        now,
-      });
+      for (const candidate of current.rows[0].route_candidates || []) {
+        await this.insertOutbox(client, {
+          alertId: id,
+          deviceId: current.rows[0].device_id,
+          agencyId: candidate.id,
+          kind: 'alert-push',
+          eventType: candidate.id === principal.agencyId ? 'accepted' : 'accepted-elsewhere',
+          now,
+        });
+      }
       await client.query('COMMIT');
       return true;
     } catch (error) {
@@ -574,23 +815,25 @@ export class PostgresRepository {
         await client.query('ROLLBACK');
         return false;
       }
-      const contacts = await client.query(
-        `SELECT contact_id FROM alert_contacts WHERE alert_id = $1`,
-        [id],
+      const cancelled = await client.query(
+        `UPDATE alerts SET cancelled_at = $2
+         WHERE id = $1 AND status = 'active' AND cancelled_at IS NULL
+         RETURNING id`,
+        [id, new Date(now)],
       );
-      await client.query(`DELETE FROM delivery_outbox WHERE alert_id = $1`, [id]);
-      await client.query(`DELETE FROM alert_contacts WHERE alert_id = $1`, [id]);
-      await client.query(`DELETE FROM alert_locations WHERE alert_id = $1`, [id]);
-      await client.query(`DELETE FROM alerts WHERE id = $1`, [id]);
+      if (!cancelled.rowCount) {
+        await client.query('ROLLBACK');
+        return false;
+      }
+      const contacts = await client.query(`SELECT contact_id FROM alert_contacts WHERE alert_id = $1`, [id]);
       await client.query(
-        `INSERT INTO alert_audit
-          (alert_id, alert_type, created_at, closed_at, agency_id, dispatcher_id, outcome)
-         VALUES ($1, $2, $3, $4, $5, NULL, 'cancelled')`,
-        [id, alert.alert_type, alert.created_at, new Date(now), alert.agency_id],
+        `UPDATE delivery_outbox SET delivered_at = $2
+         WHERE alert_id = $1 AND kind = 'sms-alert' AND delivered_at IS NULL`,
+        [id, new Date(now)],
       );
       for (const contact of contacts.rows) {
         await this.insertOutbox(client, {
-          alertId: null,
+          alertId: id,
           deviceId,
           contactId: contact.contact_id,
           kind: 'sms-cancel',
@@ -617,12 +860,13 @@ export class PostgresRepository {
     }
   }
 
-  async setDuress(id, deviceId) {
+  async setDuress(id, deviceId, now) {
     const client = await this.pool.connect();
     try {
       await client.query('BEGIN');
       const result = await client.query(
-        `UPDATE alerts SET duress = true WHERE id = $1 AND device_id = $2 AND status = 'active'
+        `UPDATE alerts SET duress = true WHERE id = $1 AND device_id = $2
+           AND status = 'active' AND cancelled_at IS NULL
          RETURNING id, agency_id, device_id, route_candidates`,
         [id, deviceId],
       );
@@ -637,8 +881,8 @@ export class PostgresRepository {
           deviceId,
           agencyId: candidate.id,
           kind: 'alert-push',
-          eventType: 'duress',
-          now: Date.now(),
+          eventType: 'alert-updated',
+          now,
         });
       }
       await client.query('COMMIT');
@@ -653,8 +897,8 @@ export class PostgresRepository {
 
   async listOverdueAlerts(now, limit = 100) {
     const result = await this.pool.query(
-      `SELECT * FROM alerts WHERE status = 'active' AND accepted_at IS NULL
-       AND accept_by <= $1 ORDER BY accept_by LIMIT $2`,
+      `SELECT * FROM alerts WHERE status = 'active' AND cancelled_at IS NULL AND accepted_at IS NULL
+       AND escalated = false AND accept_by <= $1 ORDER BY accept_by LIMIT $2`,
       [new Date(now), limit],
     );
     return result.rows.map(mapAlert);
@@ -666,7 +910,8 @@ export class PostgresRepository {
       await client.query('BEGIN');
       const result = await client.query(
         `UPDATE alerts SET agency_id = $2, route_index = $3, escalated = true, accept_by = $4
-         WHERE id = $1 AND status = 'active' AND accepted_at IS NULL RETURNING device_id`,
+         WHERE id = $1 AND status = 'active' AND cancelled_at IS NULL
+           AND accepted_at IS NULL RETURNING device_id`,
         [alertId, nextAgency.id, nextIndex, new Date(acceptBy)],
       );
       if (!result.rowCount) {
@@ -696,6 +941,102 @@ export class PostgresRepository {
       `SELECT alert_id AS "alertId", agency_id AS "agencyId", dispatcher_id AS "dispatcherId",
               dispatcher_role AS "dispatcherRole", action, created_at AS "createdAt"
        FROM dispatcher_actions WHERE alert_id = $1 ORDER BY created_at`,
+      [alertId],
+    );
+    return result.rows;
+  }
+
+  async listAuditActionsForAgency(alertId, agencyId) {
+    const result = await this.pool.query(
+      `SELECT d.alert_id AS "alertId", d.agency_id AS "agencyId",
+              d.dispatcher_id AS "dispatcherId", d.dispatcher_role AS "dispatcherRole",
+              d.action, d.created_at AS "createdAt"
+       FROM dispatcher_actions d
+       LEFT JOIN alerts a ON a.id = d.alert_id AND a.status = 'active'
+       LEFT JOIN alert_routes r ON r.alert_id = a.id AND r.agency_id = $2
+       LEFT JOIN alert_audit aa ON aa.alert_id = d.alert_id AND aa.agency_id = $2
+       WHERE d.alert_id = $1 AND d.agency_id = $2
+         AND ((a.id IS NOT NULL AND (
+               (a.accepted_at IS NOT NULL AND a.agency_id = $2) OR
+               (a.accepted_at IS NULL AND (a.agency_id = $2 OR r.agency_id IS NOT NULL))
+             )) OR aa.alert_id IS NOT NULL)
+       ORDER BY d.created_at`,
+      [alertId, agencyId],
+    );
+    return result.rows;
+  }
+
+  async createMediaToken({ id, alertId, agencyId, dispatcherId, tokenHash, expiresAt, createdAt }) {
+    await this.pool.query(
+      `INSERT INTO alert_media_tokens
+        (id, alert_id, agency_id, dispatcher_id, token_hash, expires_at, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [id, alertId, agencyId, dispatcherId, tokenHash, new Date(expiresAt), new Date(createdAt)],
+    );
+  }
+
+  async listMediaTokens(alertId) {
+    const result = await this.pool.query(
+      `SELECT id, alert_id AS "alertId", agency_id AS "agencyId", token_hash AS "tokenHash",
+              created_at AS "createdAt", expires_at AS "expiresAt",
+              device_response AS "deviceResponse", device_responded_at AS "deviceRespondedAt"
+       FROM alert_media_tokens WHERE alert_id = $1`,
+      [alertId],
+    );
+    return result.rows;
+  }
+
+  async updateMediaRequestResponse({ alertId, requestId, deviceId, response, now }) {
+    const result = await this.pool.query(
+      `UPDATE alert_media_tokens
+       SET device_response = $4, device_responded_at = $5
+       WHERE id = $1 AND alert_id = $2
+         AND EXISTS (
+           SELECT 1 FROM alerts a
+           WHERE a.id = $2 AND a.device_id = $3
+             AND a.status = 'active' AND a.cancelled_at IS NULL
+         )
+         AND (
+           ($4 = 'stopped' AND device_response IN ('pending', 'accepted')) OR
+           ($4 IN ('accepted', 'declined') AND device_response = 'pending'
+             AND expires_at > $5)
+         )
+       RETURNING id`,
+      [requestId, alertId, deviceId, response, new Date(now)],
+    );
+    return result.rowCount === 1;
+  }
+
+  async stopMediaRequestForAgency({ alertId, requestId, agencyId, now }) {
+    const result = await this.pool.query(
+      `UPDATE alert_media_tokens
+       SET device_response = 'stopped', device_responded_at = $4
+       WHERE id = $1 AND alert_id = $2 AND agency_id = $3
+         AND device_response IN ('pending', 'accepted')
+         AND EXISTS (
+           SELECT 1 FROM alerts a
+           WHERE a.id = $2 AND a.agency_id = $3
+             AND a.status = 'active' AND a.cancelled_at IS NULL
+             AND a.accepted_at IS NOT NULL
+         )
+       RETURNING id`,
+      [requestId, alertId, agencyId, new Date(now)],
+    );
+    return result.rowCount === 1;
+  }
+
+  async listAlertLocations(alertId) {
+    const result = await this.pool.query(
+      `SELECT recorded_at AS "recordedAt", lat, lng
+       FROM alert_locations WHERE alert_id = $1 ORDER BY recorded_at`,
+      [alertId],
+    );
+    return result.rows;
+  }
+
+  async listAlertContacts(alertId) {
+    const result = await this.pool.query(
+      `SELECT contact_id AS id, name, phone FROM alert_contacts WHERE alert_id = $1`,
       [alertId],
     );
     return result.rows;

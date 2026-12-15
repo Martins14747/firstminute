@@ -7,7 +7,7 @@ import { createHash } from 'node:crypto';
 import https from 'node:https';
 import http from 'node:http';
 import { config } from '../config.ts';
-import { videoCreate, asyncQuery } from './zai.js';
+import { createVideoGeneration, queryVideoGeneration } from './ai.js';
 import { logger } from './logger.ts';
 import { getVideoPrompt, getVideoCaption, VIDEO_IDS } from '../data/video-prompts.js';
 import {
@@ -96,7 +96,7 @@ export async function startGeneration(id, catalog = VIDEO_MEDIA_CATALOG) {
       let create;
       for (let attempt = 1; attempt <= VIDEO_OPTS.retryAttempts; attempt++) {
         try {
-          create = await videoCreate(prompt, VIDEO_OPTS);
+          create = await createVideoGeneration(prompt, VIDEO_OPTS);
           break;
         } catch (err) {
           const msg = String(err.message || err);
@@ -115,7 +115,7 @@ export async function startGeneration(id, catalog = VIDEO_MEDIA_CATALOG) {
       let result = create;
       for (let i = 0; i < VIDEO_OPTS.pollMaxAttempts; i++) {
         await new Promise((r) => setTimeout(r, VIDEO_OPTS.pollIntervalMs));
-        try { result = await asyncQuery(create.id); }
+        try { result = await queryVideoGeneration(create.id); }
         catch (err) {
           if (String(err.message).includes('429')) continue;
           throw err;

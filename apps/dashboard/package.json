@@ -4,13 +4,15 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/server.js",
+    "dev": "node --env-file=../../.env src/server.js",
     "start": "node src/server.js",
     "test": "node --test test/*.test.js",
     "test:postgres": "node ../../scripts/require-postgres-test-db.mjs && node --test test/*.test.js"
   },
   "dependencies": {
-    "@firstminute/shared": "*"
+    "@firstminute/shared": "*",
+    "esbuild": "^0.25.5",
+    "livekit-client": "^2.15.6"
   },
   "engines": {
     "node": ">=20.0.0"

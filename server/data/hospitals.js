@@ -1,6 +1,6 @@
-// data/hospitals.js — Selected Nigerian teaching hospitals & FMCs.
-// Coordinates are approximate centroids; phone numbers are illustrative and
-// MUST be verified before any production release.
+// data/hospitals.js — Selected Nigerian hospitals, teaching hospitals & FMCs.
+// Added facilities use OpenStreetMap locations; existing coordinates may be
+// approximate. Existing phone numbers are illustrative and require verification.
 
 export const HOSPITALS = [
   { id: 'nat-abuja', n: 'National Hospital Abuja', s: 'FCT', t: '112', p: '+2348036141111', lat: 9.0764, lng: 7.4838 },
@@ -33,6 +33,14 @@ export const HOSPITALS = [
   { id: 'fmc-abeokuta', n: 'Federal Medical Centre, Abeokuta', s: 'Ogun', t: '112', p: '+2348033142100', lat: 7.1610, lng: 3.3425 },
   { id: 'fmc-owo', n: 'Federal Medical Centre, Owo', s: 'Ondo', t: '112', p: '+2348033142200', lat: 7.1960, lng: 5.5915 },
   { id: 'eksuth', n: 'Ekiti State University Teaching Hospital', s: 'Ekiti', t: '112', p: '+2348033142300', lat: 7.7187, lng: 5.2564 },
+  { id: 'atbuth', n: 'Abubakar Tafawa Balewa University Teaching Hospital', s: 'Bauchi', t: '', p: '', lat: 10.3229189, lng: 9.8313783 },
+  { id: 'fetha', n: 'Federal Teaching Hospital Abakaliki', s: 'Ebonyi', t: '', p: '', lat: 6.3210323, lng: 8.0921466 },
+  { id: 'bsuth', n: 'Benue State University Teaching Hospital', s: 'Benue', t: '', p: '', lat: 7.7261943, lng: 8.5689914 },
+  { id: 'ucth', n: 'University of Calabar Teaching Hospital', s: 'Cross River', t: '', p: '', lat: 4.9553076, lng: 8.3509878 },
+  { id: 'lautech-osogbo', n: 'LAUTECH Teaching Hospital, Osogbo', s: 'Osun', t: '', p: '', lat: 7.7786176, lng: 4.5514733 },
+  { id: 'buth', n: 'Bowen University Teaching Hospital, Ogbomoso', s: 'Oyo', t: '', p: '', lat: 8.1359786, lng: 4.2328378 },
+  { id: 'mauth-yola', n: 'Modibbo Adama University Teaching Hospital', s: 'Adamawa', t: '', p: '', lat: 9.1945102, lng: 12.4914788 },
+  { id: 'fmc-umuahia', n: 'Federal Medical Centre, Umuahia', s: 'Abia', t: '', p: '', lat: 5.5193824, lng: 7.4961292 },
 ];
 
 export const HOSPITAL_IDS = HOSPITALS.map((h) => h.id);

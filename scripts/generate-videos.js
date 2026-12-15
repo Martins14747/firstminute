@@ -11,7 +11,7 @@ import https from 'node:https';
 import http from 'node:http';
 import { VIDEO_PROMPTS, VIDEO_IDS } from './video-prompts.js';
 import { config } from '../server/config.js';
-import { getZAI } from '../server/lib/zai.js';
+import { createVideoGeneration, queryVideoGeneration } from '../server/lib/ai.js';
 import { isVideoCleared, VIDEO_MEDIA_CATALOG } from '../server/data/media-catalog.js';
 import { isReady } from '../server/lib/videoStore.js';
 
@@ -48,13 +48,11 @@ async function generateOne(id) {
   try { fs.writeFileSync(markerPath, String(Date.now())); } catch {}
 
   try {
-    const zai = await getZAI();
-
     // Create with retry on 429 (rate limit). Back off up to 5 min.
     let create;
     for (let attempt = 1; attempt <= 12; attempt++) {
       try {
-        create = await zai.video.generations.create({
+        create = await createVideoGeneration(prompt, {
           prompt,
           quality: 'speed',
           duration: 5,
@@ -84,7 +82,7 @@ async function generateOne(id) {
     for (let i = 0; i < 80; i++) {
       await new Promise(r => setTimeout(r, 8000));
       try {
-        result = await zai.async.result.query(taskId);
+        result = await queryVideoGeneration(taskId);
       } catch (err) {
         const msg = String(err.message || err);
         if (msg.includes('429')) { console.log(`[${id}] poll 429, retrying…`); continue; }

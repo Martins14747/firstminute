@@ -89,6 +89,46 @@ export function verifyAgencyToken(token, secret, now = Date.now()) {
   }
 }
 
+export function issuePlatformToken(principal, secret, now = Date.now()) {
+  const payload = Buffer.from(JSON.stringify({
+    sub: principal.userId,
+    scope: 'platform',
+    role: 'superadmin',
+    iat: Math.floor(now / 1000),
+    exp: Math.floor(now / 1000) + 60 * 60 * 8,
+  })).toString('base64url');
+  const signature = createHmac('sha256', secret).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+export function verifyPlatformToken(token, secret, now = Date.now()) {
+  const [payload, signature, extra] = String(token || '').split('.');
+  if (!payload || !signature || extra || !/^[A-Za-z0-9_-]+$/.test(payload)) return null;
+  const expected = createHmac('sha256', secret).update(payload).digest();
+  let actual;
+  try { actual = Buffer.from(signature, 'base64url'); } catch { return null; }
+  if (actual.length !== expected.length || !timingSafeEqual(actual, expected)) return null;
+  try {
+    const claims = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    if (typeof claims.sub !== 'string' || claims.scope !== 'platform'
+        || claims.role !== 'superadmin' || !Number.isSafeInteger(claims.exp)
+        || claims.exp <= Math.floor(now / 1000)) return null;
+    return { userId: claims.sub, role: 'superadmin' };
+  } catch {
+    return null;
+  }
+}
+
+export function createTotpSecret(bytes = randomBytes(20)) {
+  let bits = '';
+  for (const byte of bytes) bits += byte.toString(2).padStart(8, '0');
+  let secret = '';
+  for (let offset = 0; offset < bits.length; offset += 5) {
+    secret += BASE32[parseInt(bits.slice(offset, offset + 5).padEnd(5, '0'), 2)];
+  }
+  return secret;
+}
+
 export function roleAllows(role, action) {
   const permissions = {
     dispatcher: new Set(['read-alerts', 'accept', 'close', 'media-token']),

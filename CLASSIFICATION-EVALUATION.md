@@ -63,7 +63,7 @@ No held-out cases have been supplied yet, so no held-out score is available.
 
 ## Opt-in LLM evaluation
 
-`npm run evaluate:llm` is not part of the default test suite. It refuses to run unless `FIRSTMINUTE_RUN_LLM_EVAL=1`, and requires `ZAI_BASE_URL` and `ZAI_API_KEY` in the environment. It evaluates the regression set, writes `CLASSIFICATION-LLM-EVALUATION.md`, and uses a temporary, permission-restricted SDK config that is removed after the run. Credentials are not written to the report or printed. The script has not been run; no provider request or LLM result is claimed here.
+`npm run evaluate:llm` is not part of the default test suite. It refuses to run unless `FIRSTMINUTE_RUN_LLM_EVAL=1`, and requires `GEMINI_API_KEY` in the environment. It evaluates the regression set and writes `CLASSIFICATION-LLM-EVALUATION.md`. Credentials are not written to the report or printed. The script has not been run; no provider request or LLM result is claimed here.
 
 ## Limitations
 

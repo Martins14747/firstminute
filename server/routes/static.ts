@@ -26,6 +26,12 @@ export function staticRoute(
   pathname: string,
 ): void {
   if (pathname === '/sos') {
+    if (process.env.NODE_ENV === 'production' && !config.userWebUrl) {
+      return sendJSON(res, 503, {
+        error: 'SOS service unavailable',
+        emergency: 'Call 112 for a genuine emergency',
+      });
+    }
     res.writeHead(302, {
       Location: config.userWebUrl,
       'Cache-Control': 'no-store',
@@ -50,7 +56,8 @@ export function staticRoute(
   }
   // Block path traversal: resolved path must stay inside DOWNLOAD_DIR.
   const resolved = path.resolve(filePath);
-  if (!resolved.startsWith(DOWNLOAD_DIR)) {
+  const relative = path.relative(DOWNLOAD_DIR, resolved);
+  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     return sendJSON(res, 403, { error: 'forbidden' });
   }
   if (!fs.existsSync(resolved) || !fs.statSync(resolved).isFile()) {

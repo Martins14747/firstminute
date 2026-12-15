@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { Readable } from 'node:stream';
+import { build } from 'esbuild';
 import {
   assertDistinctOrigins, assertHttpsUrl, assertStrongSecret,
 } from '@firstminute/shared/server-security';
@@ -102,16 +103,26 @@ export function createDashboardServer({
   const apiUrl = env.ALERT_API_URL || 'http://127.0.0.1:4000';
   const serviceKey = env.DASHBOARD_SERVICE_KEY || '';
   const prod = env.NODE_ENV === 'production';
+  const liveKitUrl = env.LIVEKIT_URL ? new URL(env.LIVEKIT_URL) : null;
+  if (liveKitUrl && liveKitUrl.protocol !== 'wss:') {
+    throw new Error('LIVEKIT_URL must be a secure wss:// URL');
+  }
+  const liveKitOrigin = liveKitUrl?.origin || '';
+  const liveKitHttpOrigin = liveKitUrl?.origin.replace(/^wss:/, 'https:') || '';
+  const liveKitCloudOrigins = liveKitUrl?.hostname.endsWith('.livekit.cloud')
+    ? 'https://*.livekit.cloud wss://*.livekit.cloud'
+    : '';
   const sessionSecret = env.DASHBOARD_SESSION_SECRET || randomBytes(32).toString('base64url');
   const sessions = new Map();
   const allowedOrigins = new Set((env.DASHBOARD_ALLOWED_ORIGINS || 'http://localhost:3001')
     .split(',').map((item) => item.trim()).filter(Boolean));
   const activeStreams = new Set();
+  let dashboardBundle;
   const server = createServer(async (request, response) => {
     response.setHeader('content-security-policy',
-      "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'self'");
+      `default-src 'self'; script-src 'self' https://maps.googleapis.com https://maps.gstatic.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com; connect-src 'self' https://*.googleapis.com https://*.gstatic.com ${liveKitHttpOrigin} ${liveKitOrigin} ${liveKitCloudOrigins}; font-src 'self' https://fonts.gstatic.com; worker-src 'self' blob: https://maps.googleapis.com https://maps.gstatic.com; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'`);
     response.setHeader('x-content-type-options', 'nosniff');
-    response.setHeader('referrer-policy', 'no-referrer');
+    response.setHeader('referrer-policy', 'strict-origin-when-cross-origin');
     response.setHeader('permissions-policy', 'camera=(), microphone=(), geolocation=()');
     const origin = request.headers.origin;
     if (origin && !allowedOrigins.has(origin)) {
@@ -139,7 +150,15 @@ export function createDashboardServer({
           'content-type': 'text/javascript; charset=utf-8',
           'cache-control': 'no-store',
         });
-        response.end(await readFile(path.join(ROOT, 'dashboard.js')));
+        dashboardBundle ||= build({
+          entryPoints: [path.join(ROOT, 'dashboard.js')],
+          bundle: true,
+          format: 'iife',
+          platform: 'browser',
+          target: ['es2020'],
+          write: false,
+        }).then((result) => result.outputFiles[0].text);
+        response.end(await dashboardBundle);
         return;
       }
       if (request.method === 'GET' && url.pathname === '/style.css') {
@@ -157,7 +176,7 @@ export function createDashboardServer({
           json(response, 400, { error: 'invalid_login' });
           return;
         }
-        if (rateLimited(request, credentials.username, nowValue)) {
+        if (rateLimited(request, credentials.username.trim().toLowerCase(), nowValue)) {
           json(response, 429, { error: 'rate_limited' }, { 'retry-after': '900' });
           return;
         }
@@ -207,10 +226,101 @@ export function createDashboardServer({
         json(response, 401, { error: 'unauthenticated' });
         return;
       }
+      if (request.method === 'GET'
+          && (url.pathname === '/api/platform/agencies'
+            || url.pathname === '/api/platform/agency-users')) {
+        if (session.principal.role !== 'superadmin') {
+          json(response, 403, { error: 'forbidden' });
+          return;
+        }
+        const apiPath = url.pathname.replace('/api/platform', '/v1/platform');
+        const upstream = await fetchImpl(new URL(apiPath, apiUrl), {
+          headers: { authorization: `Bearer ${session.token}` },
+        });
+        json(response, upstream.status, await upstream.json().catch(() => ({})));
+        return;
+      }
+      if (request.method === 'POST' && url.pathname === '/api/platform/agency-users') {
+        if (session.principal.role !== 'superadmin') {
+          json(response, 403, { error: 'forbidden' });
+          return;
+        }
+        const upstream = await fetchImpl(new URL('/v1/platform/agency-users', apiUrl), {
+          method: 'POST',
+          headers: {
+            authorization: `Bearer ${session.token}`,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify(await bodyJson(request)),
+        });
+        json(response, upstream.status, await upstream.json().catch(() => ({})));
+        return;
+      }
+      if (request.method === 'GET' && url.pathname === '/api/maps-config') {
+        const apiKey = env.GOOGLE_MAPS_API_KEY?.trim();
+        if (!apiKey) {
+          json(response, 503, { error: 'maps_not_configured' });
+          return;
+        }
+        json(response, 200, { apiKey });
+        return;
+      }
       if (request.method === 'GET' && url.pathname === '/api/alerts') {
         const upstream = await fetchImpl(new URL('/v1/agency/alerts', apiUrl), {
           headers: { authorization: `Bearer ${session.token}` },
         });
+        json(response, upstream.status, await upstream.json());
+        return;
+      }
+      if (request.method === 'GET' && url.pathname === '/api/reports') {
+        const upstream = await fetchImpl(new URL('/v1/agency/reports', apiUrl), {
+          headers: { authorization: `Bearer ${session.token}` },
+        });
+        json(response, upstream.status, await upstream.json());
+        return;
+      }
+      const auditMatch = /^\/api\/audit\/([A-Za-z0-9_-]{1,100})$/.exec(url.pathname);
+      if (request.method === 'GET' && auditMatch) {
+        const upstreamUrl = new URL('/v1/agency/audit', apiUrl);
+        upstreamUrl.searchParams.set('alertId', auditMatch[1]);
+        const upstream = await fetchImpl(upstreamUrl, {
+          headers: { authorization: `Bearer ${session.token}` },
+        });
+        json(response, upstream.status, await upstream.json());
+        return;
+      }
+      const mediaStatusMatch = /^\/api\/alerts\/([A-Za-z0-9_-]+)\/media-request$/.exec(url.pathname);
+      if (request.method === 'GET' && mediaStatusMatch) {
+        const upstream = await fetchImpl(
+          new URL(`/v1/agency/alerts/${mediaStatusMatch[1]}/media-request`, apiUrl),
+          { headers: { authorization: `Bearer ${session.token}` } },
+        );
+        json(response, upstream.status, await upstream.json());
+        return;
+      }
+      const mediaSessionMatch = /^\/api\/alerts\/([A-Za-z0-9_-]+)\/media-session$/.exec(url.pathname);
+      if (request.method === 'POST' && mediaSessionMatch) {
+        const upstream = await fetchImpl(
+          new URL(`/v1/agency/alerts/${mediaSessionMatch[1]}/media-session`, apiUrl),
+          {
+            method: 'POST',
+            headers: { authorization: `Bearer ${session.token}`, 'content-type': 'application/json' },
+            body: JSON.stringify(await bodyJson(request)),
+          },
+        );
+        json(response, upstream.status, await upstream.json());
+        return;
+      }
+      const mediaStopMatch = /^\/api\/alerts\/([A-Za-z0-9_-]+)\/media-request\/stop$/.exec(url.pathname);
+      if (request.method === 'POST' && mediaStopMatch) {
+        const upstream = await fetchImpl(
+          new URL(`/v1/agency/alerts/${mediaStopMatch[1]}/media-request/stop`, apiUrl),
+          {
+            method: 'POST',
+            headers: { authorization: `Bearer ${session.token}`, 'content-type': 'application/json' },
+            body: JSON.stringify(await bodyJson(request)),
+          },
+        );
         json(response, upstream.status, await upstream.json());
         return;
       }

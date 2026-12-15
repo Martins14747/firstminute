@@ -1,4 +1,4 @@
-// data/emergencies.js — The 12 emergency first-aid protocols.
+// data/emergencies.js — Emergency first-aid categories.
 // Single source of truth: served to the frontend via /api/emergencies
 // and used by the doctor route for context.
 
@@ -127,6 +127,14 @@ export const EMERGENCIES = [
       { need: 'Poison in the eyes', use: 'Rinse the eye gently with clean cool water for at least 15 minutes, eyelids open. Then go to hospital.' },
       { need: 'Inhaled poison (fumes, generator smoke, gas)', use: 'Move the person to fresh air immediately. If not breathing, start CPR after moving to safety.' },
     ],
+  },
+  {
+    id: 'allergy', icon: '⚠️', name: 'Severe Allergic Reaction', sev: 'high', cls: 'severe',
+    tags: ['allergy', 'allergic reaction', 'anaphylaxis', 'face swelling', 'throat swelling', 'difficulty breathing', 'hives'],
+    what: 'Severe allergic reaction (anaphylaxis).',
+    danger: 'Call 112 immediately.',
+    steps: [],
+    alts: [],
   },
   {
     id: 'snake', icon: '🐍', name: 'Snake Bite', sev: 'high', cls: 'severe',

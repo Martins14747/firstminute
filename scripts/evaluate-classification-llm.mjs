@@ -1,5 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import os from 'node:os';
+import { writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
@@ -7,10 +6,8 @@ import { fileURLToPath } from 'node:url';
 if (process.env.FIRSTMINUTE_RUN_LLM_EVAL !== '1') {
   throw new Error('Set FIRSTMINUTE_RUN_LLM_EVAL=1 to opt in to provider-backed scoring.');
 }
-const baseUrl = process.env.ZAI_BASE_URL?.trim();
-const apiKey = process.env.ZAI_API_KEY?.trim();
-if (!baseUrl || !apiKey) {
-  throw new Error('Set ZAI_BASE_URL and ZAI_API_KEY in the environment; credentials are never printed.');
+if (!process.env.GEMINI_API_KEY?.trim()) {
+  throw new Error('Set GEMINI_API_KEY in the environment; credentials are never printed.');
 }
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -23,24 +20,14 @@ const scenarios = readScenarioFiles([
   path.join(DOCJR_DIR, 'scenarios', 'nigerian_eval_scenarios.jsonl'),
   path.join(DOCJR_DIR, 'scenarios', 'minor_eval_scenarios.jsonl'),
 ]);
-const tempConfigDir = mkdtempSync(path.join(os.tmpdir(), 'firstminute-llm-eval-'));
-const originalDirectory = process.cwd();
-
-try {
-  writeFileSync(path.join(tempConfigDir, '.z-ai-config'), JSON.stringify({ baseUrl, apiKey }), {
-    encoding: 'utf8',
-    flag: 'wx',
-    mode: 0o600,
-  });
-  process.chdir(tempConfigDir);
-  const { DocJr } = await import('../server/docjr/src/orchestrator.ts');
-  const llm = require(path.join(DOCJR_DIR, 'src', 'llm_client.cjs'));
-  const docjr = new DocJr({
-    useLLM: true,
-    classify: (text) => llm.classify(text, { maxRetries: 0 }),
-  });
-  const result = await evaluateScenarios(docjr, scenarios);
-  const report = [
+const { DocJr } = await import('../server/docjr/src/orchestrator.ts');
+const llm = require(path.join(DOCJR_DIR, 'src', 'llm_client.cjs'));
+const docjr = new DocJr({
+  useLLM: true,
+  classify: (text) => llm.classify(text, { maxRetries: 0 }),
+});
+const result = await evaluateScenarios(docjr, scenarios);
+const report = [
     '# LLM-enabled classification evaluation',
     '',
     `- Regression cases: ${result.total}`,
@@ -65,10 +52,6 @@ try {
     '',
     'This opt-in report scores synthetic regression examples only. It is not clinical validation.',
     '',
-  ].join('\n');
-  writeFileSync(REPORT_PATH, report, 'utf8');
-  console.log(`Wrote ${path.relative(ROOT, REPORT_PATH)}; valid LLM classifications ${result.llmUsed}/${result.llmAttempts}; provider credentials were not included.`);
-} finally {
-  process.chdir(originalDirectory);
-  rmSync(tempConfigDir, { recursive: true, force: true });
-}
+].join('\n');
+writeFileSync(REPORT_PATH, report, 'utf8');
+console.log(`Wrote ${path.relative(ROOT, REPORT_PATH)}; valid LLM classifications ${result.llmUsed}/${result.llmAttempts}; provider credentials were not included.`);

@@ -13,7 +13,15 @@ let serverOutput = '';
 
 before(async () => {
   serverProc = spawn(process.execPath, ['--import', 'tsx', SERVER_PATH], {
-    env: { ...process.env, DB_DIR, NODE_ENV: 'test', PORT, LOG_LEVEL: 'error' },
+    env: {
+      ...process.env,
+      DB_DIR,
+      NODE_ENV: 'production',
+      PORT,
+      LOG_LEVEL: 'error',
+      FIRSTMINUTE_PUBLIC_ORIGIN: BASE,
+      USER_WEB_URL: '',
+    },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   serverProc.stdout.on('data', (chunk) => { serverOutput += chunk.toString(); });
@@ -45,8 +53,8 @@ test('alerts are hosted by the separate services while first-aid and 112 remain 
   assert.equal((await fetch(`${BASE}/api/agency/alerts`)).status, 404);
   assert.equal((await fetch(`${BASE}/dashboard`)).status, 404);
   const sos = await fetch(`${BASE}/sos`, { redirect: 'manual' });
-  assert.equal(sos.status, 302);
-  assert.equal(sos.headers.get('location'), 'http://localhost:3002');
+  assert.equal(sos.status, 503);
+  assert.equal(sos.headers.get('location'), null);
   const page = await fetch(`${BASE}/firstminute.html`);
   assert.equal(page.status, 200);
   const html = await page.text();

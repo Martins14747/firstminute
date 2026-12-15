@@ -6,6 +6,7 @@
 //
 // Env:  PORT (8787)  HOST (0.0.0.0)  LOG_LEVEL (info)  LOG_FILE (optional)
 
+import './loadEnv.ts';
 import http from 'node:http';
 import { parse as parseQueryString } from 'node:querystring';
 import { randomBytes } from 'node:crypto';
@@ -16,7 +17,7 @@ import { readBody, sendJSON } from './lib/http.ts';
 import { RateLimiter } from './lib/rateLimiter.ts';
 import { getClientIp } from './lib/clientIp.ts';
 import { authenticateRequest, createSessionRoute, deleteMyDataRoute } from './lib/auth.ts';
-import { pruneExpiredData } from './lib/db.ts';
+import { pruneExpiredData, verifyDatabaseStorage } from './lib/db.ts';
 import { readyCount, allVideoIds } from './lib/videoStore.js';
 
 // Route handlers
@@ -101,6 +102,14 @@ if (config.publicOrigin) {
     throw new Error('FIRSTMINUTE_PUBLIC_ORIGIN must be a canonical origin and use HTTPS in production');
   }
 }
+if (process.env.NODE_ENV === 'production' && config.userWebUrl) {
+  const sosUrl = new URL(config.userWebUrl);
+  if (sosUrl.protocol !== 'https:' || !sosUrl.hostname
+      || sosUrl.origin !== config.userWebUrl
+      || ['localhost', '127.0.0.1', '[::1]'].includes(sosUrl.hostname)) {
+    throw new Error('USER_WEB_URL must be a canonical HTTPS origin in production');
+  }
+}
 
 function expectedOrigin(req) {
   if (config.publicOrigin) return new URL(config.publicOrigin).origin;
@@ -138,12 +147,13 @@ function setSecurityHeaders(req, res) {
   }
   res.setHeader('Content-Security-Policy', [
     "default-src 'self'",
-    `script-src 'self' 'nonce-${nonce}'`,
-    "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: blob:",
+    `script-src 'self' 'nonce-${nonce}' https://unpkg.com`,
+    "style-src 'self' 'unsafe-inline' https://unpkg.com",
+    "img-src 'self' data: blob: https://tiles.openfreemap.org",
     "media-src 'self' blob:",
     "font-src 'self' data:",
-    "connect-src 'self'",
+    "connect-src 'self' https://tiles.openfreemap.org",
+    "worker-src 'self' blob: https://unpkg.com",
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
@@ -276,11 +286,15 @@ server.on('error', (err) => {
 });
 
 try {
+  verifyDatabaseStorage();
   const removed = pruneExpiredData();
   logger.info('retention cleanup complete', removed);
 } catch {
   logger.error('retention cleanup failed');
   throw new Error('patient-data retention cleanup failed');
+}
+if (!process.env.GEMINI_API_KEY?.trim()) {
+  logger.warn('Gemini vision and LLM features disabled: GEMINI_API_KEY is not configured');
 }
 setInterval(() => {
   try {

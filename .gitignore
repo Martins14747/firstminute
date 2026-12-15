@@ -8,3 +8,8 @@ dist/
 /server/data/db.json
 *.tmp
 /download/videos/.*.generating
+.neon
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

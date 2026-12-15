@@ -167,7 +167,6 @@ export class DocJr {
       categorySource = "none";
       confidence = 0;
     }
-
     // 5. Select the protocol (deterministic)
     let protocol = null;
     if (category && category !== "unclear") {

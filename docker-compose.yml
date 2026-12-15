@@ -1,3 +1,6 @@
+# LOCAL DEVELOPMENT ONLY. These public placeholder passwords, keys, and ports are
+# intentionally insecure. Never expose this stack, reuse these values, or deploy
+# this Compose file. The Neon-backed local workflow is in LOCAL-RUN.md.
 services:
   postgres:
     image: postgres:16-alpine
@@ -45,7 +48,9 @@ services:
       ALLOWED_ORIGINS: http://user.localhost:3002
       DASHBOARD_SERVICE_KEY: local-dashboard-key-change-me
       AGENCY_TOKEN_SECRET: local-agency-token-secret-change-me
-      MEDIA_TOKEN_SECRET: local-media-token-secret-change-me
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-}
       DEMO_PASSWORD: ${DEMO_PASSWORD:-DemoOnlyLocal2026}
       DEMO_TOTP_SECRET: ${DEMO_TOTP_SECRET:-JBSWY3DPEHPK3PXP}
     ports:
@@ -74,6 +79,7 @@ services:
       DASHBOARD_ALLOWED_ORIGINS: http://dashboard.localhost:3001
       DASHBOARD_PUBLIC_URL: http://dashboard.localhost:3001
       USER_WEB_PUBLIC_URL: http://user.localhost:3002
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
     ports:
       - "3001:3001"
     depends_on:
@@ -99,6 +105,7 @@ services:
       FIRSTMINUTE_APP_URL: http://localhost:8787/firstminute.html
       USER_WEB_PUBLIC_URL: http://user.localhost:3002
       DASHBOARD_PUBLIC_URL: http://dashboard.localhost:3001
+      LIVEKIT_URL: ${LIVEKIT_URL:-}
     ports:
       - "3002:3002"
     depends_on:
@@ -125,6 +132,10 @@ services:
       HOST: 0.0.0.0
       DB_DIR: /app/server/data
       USER_WEB_URL: http://user.localhost:3002
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash-lite}
+      ZAI_BASE_URL: ${ZAI_BASE_URL:-}
+      ZAI_API_KEY: ${ZAI_API_KEY:-}
     ports:
       - "8787:8787"
     healthcheck:

@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#102a43">
+  <meta name="theme-color" content="#0b0a0c">
   <title>FirstMinute SOS</title>
   <link rel="stylesheet" href="/style.css">
 </head>
@@ -15,9 +15,25 @@
       <p>If someone is in immediate danger, call <a href="tel:112"><strong>112</strong></a> now. Do not wait for this app.</p>
       <a id="first-aid-link" class="button secondary" href="http://localhost:8787/firstminute.html">Open first-aid guidance</a>
     </section>
+    <section class="panel">
+      <h2>Report suspicious activity</h2>
+      <p>For non-urgent observations only. This sends your description and current location to matching security agencies for review; it does not dispatch responders, notify contacts, or trigger the dashboard alarm. Reports are deleted after 7 days. If anyone is in immediate danger, call 112 or use the SOS control.</p>
+      <form id="report-form">
+        <label>What did you observe?
+          <textarea name="description" rows="4" minlength="10" maxlength="1000" required></textarea>
+        </label>
+        <div class="location-fields">
+          <label>State<input name="state" required minlength="2" maxlength="80"></label>
+          <label>Local government area<input name="lga" required minlength="2" maxlength="80"></label>
+        </div>
+        <label class="consent"><input name="consent" type="checkbox" required> I explicitly consent to share this description, my current location, and the device-reported GPS accuracy estimate with security agencies eligible for this area for up to 7 days. The estimate may be inaccurate. My emergency contacts are not shared.</label>
+        <button type="submit">Share report and location</button>
+      </form>
+      <p id="report-status" class="status" role="status"></p>
+    </section>
     <section id="setup" class="panel">
       <div class="contact-heading"><h2>Consent and setup</h2><button id="edit-setup" class="secondary hidden" type="button">Edit setup</button></div>
-      <p>When you raise an alert, your current precise location and the saved contacts you choose will be shared with the alert service and routed agency. Mic and camera are not used; live media is not available in this pilot. Editing setup requires you to enter both PINs again.</p>
+      <p>When you trigger an SOS alert, your current precise location and saved contacts are shared with the alert service and routed agency. A routed agency may request live camera and microphone access during an active alert. Your device will ask for your explicit approval each time; nothing is streamed unless you approve. If approved, sharing continues with the screen off and Android shows an ongoing notification and camera/microphone indicators. Stop sharing in the app or from that notification, or sharing ends when the alert ends. Screen-off sharing uses extra battery. Suspicious-activity reports use their own consent and never share your contacts. Editing setup requires you to enter both PINs again.</p>
       <form id="setup-form">
         <div class="location-fields">
           <label>State<input name="state" required minlength="2" maxlength="80"></label>
@@ -35,11 +51,20 @@
       <p id="setup-status" class="status" role="status"></p>
     </section>
     <section id="sos-panel" class="panel hidden">
-      <h2>Distress alert demo</h2>
-      <p>Tap the SOS control 3 times for security or 4 times for medical within 2 seconds. Tap count is shown below; no alert is sent until the 2-second window closes.</p>
-      <button id="sos" class="sos" type="button" aria-label="SOS trigger">SOS</button>
-      <p id="tap-count" class="counter" aria-live="polite">Taps: 0 / 4</p>
+      <h2>Power-button distress alert</h2>
+      <p>Press the device power button three times rapidly. The app will use the device's current location and send the emergency alert to the routed agency and saved emergency contacts.</p>
+      <p>For alerts and location updates while you use other apps, enable background location and allow FirstMinute to run without battery optimization. The SOS monitor notification also has a Send SOS action. Android cannot keep the app running after you force-stop it; open FirstMinute again to resume monitoring.</p>
+      <button id="background-settings" class="secondary" type="button">Enable background reliability</button>
       <p id="alert-status" role="status"></p>
+      <section id="media-consent" class="media-consent hidden" aria-live="assertive">
+        <h3>Live camera and microphone requested</h3>
+        <p id="media-consent-message">Your assigned agency requested live media. If you allow, camera and microphone access will be requested. Sharing continues with the screen off and Android shows an ongoing notification and camera/microphone indicators until you stop sharing or this alert ends.</p>
+        <div class="media-consent-actions">
+          <button id="allow-media" type="button">Allow camera and microphone</button>
+          <button id="decline-media" class="secondary" type="button">Decline</button>
+          <button id="stop-media" class="secondary hidden" type="button">Stop sharing</button>
+        </div>
+      </section>
       <div id="cancel-panel" class="hidden">
         <label>Cancel PIN<input id="cancel-pin" inputmode="numeric" pattern="[0-9]{4,8}"></label>
         <button id="cancel-alert" class="secondary" type="button">Cancel alert</button>

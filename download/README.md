@@ -17,7 +17,7 @@ The security/medical distress experience is a separate service stack, not part o
 npm install
 ```
 
-This installs the only runtime dependency: `z-ai-web-dev-sdk` (the AI SDK for the doctor chat, vision analysis, and video generation). The backend uses **zero other dependencies** — the router, logger, persistence, and static file server are all built from Node.js built-ins.
+This installs the official `@google/genai` SDK for doctor classification, general chat, and image analysis, plus `z-ai-web-dev-sdk` for video generation. The router, logger, persistence, and static file server use Node.js built-ins.
 
 > Requires Node.js 20 or newer.
 
@@ -32,9 +32,13 @@ Then open **http://localhost:8787/firstminute.html** in your browser.
 
 To use it from your phone on the same Wi-Fi, find your machine's LAN IP (e.g. `192.168.x.x`) and open `http://192.168.x.x:8787/firstminute.html`. Camera, mic, and geolocation require a secure context — see "Browser support" below; on a real deployment, host behind HTTPS.
 
-**Configuration**: `PORT` (8787) · `HOST` (0.0.0.0) · `FIRSTMINUTE_PUBLIC_ORIGIN` (required in production; exact HTTPS origin) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform; Node does not load `.env` automatically. See `.env.example`.
+**Configuration**: `PORT` (8787) · `HOST` (0.0.0.0) · `FIRSTMINUTE_PUBLIC_ORIGIN` (required in production; exact HTTPS origin) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform. Local server startup also loads `.env`; process environment variables take precedence. See `.env.example`.
 
-**AI provider credentials are required for image analysis and on-demand video generation.** The doctor uses Doc. Jr's offline retriever and deterministic safety checks; optional hosted classification uses `z-ai-web-dev-sdk` and falls back to retrieval if unavailable. Configure either a `.z-ai-config` JSON file in the project root or home directory, or set both `ZAI_BASE_URL` and `ZAI_API_KEY` in the hosting environment. Keep credentials private; `.z-ai-config` and `.env` are ignored by Git.
+**Gemini configuration:** Set `GEMINI_API_KEY` on the backend for Gemini doctor classification, general conversation, and camera image analysis. `GEMINI_MODEL` optionally overrides the default `gemini-flash-lite-latest`. Never put keys in frontend code or logs. Deterministic Doc. Jr retrieval and reviewed emergency guidance continue to work if Gemini is unavailable.
+
+The integration follows the [Gemini model documentation](https://ai.google.dev/gemini-api/docs/models), [text generation](https://ai.google.dev/gemini-api/docs/text-generation), [image understanding](https://ai.google.dev/gemini-api/docs/image-understanding), [structured outputs](https://ai.google.dev/gemini-api/docs/structured-output), and [official JavaScript SDK](https://github.com/googleapis/js-genai).
+
+The doctor preserves deterministic safety checks and protocol replies. General chat receives bounded conversation history and style-only preferences. Image analysis sends only the user-triggered still image and returns a conservative description for user confirmation. Gemini calls use the official JavaScript SDK, a 30-second timeout, bounded retries, `store: false`, and usage logging without prompt content. Existing server rate limits apply. Cleared on-demand videos retain the separate `z-ai-web-dev-sdk` integration and its `.z-ai-config` or `ZAI_BASE_URL`/`ZAI_API_KEY` settings.
 
 ### Deploy with Docker
 
@@ -83,7 +87,7 @@ Builds only videos with complete clearance records in `server/data/media-catalog
 | 2 | **Step-by-step guidance** — 12 emergencies, numbered checklist, tap to mark done | ✅ |
 | 3 | **Alternative supplies** — what to use when standard kit is unavailable | ✅ |
 | 4 | **CPR assistant** — audio+visual metronome at 110 bpm, 30:2 cycle, count + timer | ✅ |
-| 5 | **Hospital finder** — 30 Nigerian teaching hospitals/FMCs, geolocation sort, click-to-call + map | ✅ |
+| 5 | **Hospital finder** — 38 Nigerian hospitals/teaching hospitals/FMCs, geolocation sort, click-to-call + map | ✅ |
 | 6 | **Incident report** — structured form → shareable text for WhatsApp/SMS/email/copy | ✅ |
 | 7 | **Follow-up reminders** — session-owned, server-backed reminders with browser notifications | ✅ |
 | 8 | **Camera aid** — wound/burn framing overlay, capture to device (stays local) | ✅ |
@@ -96,11 +100,13 @@ Builds only videos with complete clearance records in `server/data/media-catalog
 
 **AI Doctor chat** (`POST /api/doctor`): uses the integrated Doc. Jr engine (`server/docjr/`). Its deterministic safety checks and RAG retriever select from ten governed protocol files; the optional LLM only classifies the emergency and suggests clarification questions. The LLM does not write first-aid instructions. Life-threatening signals trigger a deterministic 112 escalation, and the endpoint returns the existing `{ reply }` field plus structured `triage` metadata.
 
-All current Doc. Jr protocols are drafts pending clinical review. Draft instructions are visibly marked during development; production (`NODE_ENV=production`) always withholds them, with no override. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used by vision and video features.
+Current Doc. Jr protocol records are marked approved based on the project owner's report that Dr. Olawale Ogunlana approved them on 2026-11-04; reviewer credentials and institution were not provided. Production serves approved records and continues to withhold drafts. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used only by video generation.
 
-**Camera vision analysis** (`POST /api/analyze`): the captured image (base64 data URL) is sent to the GLM-4.6v vision model with a prompt that asks it to describe the visible injury type, size, location, colour, and severity signs, then suggest a likely first-aid category. The prompt enforces: no diagnosis, no "it's fine" reassurance, a retake request for unclear images, and a "call 112" prompt for anything that looks life-threatening. A "Discuss with AI doctor" button carries the vision result into the doctor chat for follow-up.
+**Camera vision analysis** (`POST /api/analyze`): the captured image (base64 data URL) is sent to Gemini through the official JavaScript SDK. It describes only clearly visible features and what cannot be determined; it does not diagnose, assess severity, or recommend treatment. The user reviews/corrects the result before the doctor uses it for protocol-based guidance. The request has a 30-second SDK timeout and safe errors for missing credentials, rate limits, and network failures.
 
 Both run through the backend, which also serves the static frontend and this README.
+
+Streaming is not exposed by the current doctor API: it returns a complete JSON reply with triage metadata, while urgent medical guidance is assembled from deterministic checks and reviewed protocols. Model tool/function calling is not enabled because no external model action is appropriate for the governed first-aid flow.
 
 **AI video walkthroughs** are governed by `server/data/media-catalog.js`. Every current item is `NOT_CLEARED`, so videos are hidden from the UI and status, generation, list, and stream requests are blocked by the single backend. Cached files do not bypass the gate. A video can be enabled only after its catalog record has status `CLEARED`, contains the exact file's SHA-256 digest, and records that a reviewer watched that final file, with reviewer name, credentials and review date, an HTTPS source record, and an HTTPS licence record. Regenerated or replaced files no longer match the reviewed digest and are blocked automatically.
 
@@ -108,11 +114,11 @@ After clearance, the curated prompt (`server/data/video-prompts.js`) can generat
 
 ## Backend architecture
 
-The backend in `server/` is a modular Node.js application (zero dependencies beyond the AI SDK and Node built-ins — no Express, no database server). It is organised into clear layers:
+The backend in `server/` is a modular Node.js application with no web framework or database server. It is organised into clear layers:
 
 ```
 firstminute/
-├── package.json            Scripts + the single z-ai-web-dev-sdk dependency
+├── package.json            Scripts + Gemini and video-provider SDK dependencies
 ├── .env.example            Optional env-var template (copy to .env)
 ├── README.md               This file
 ├── server/
@@ -124,10 +130,11 @@ firstminute/
 │   │   ├── logger.js       Structured JSON logger (stdout + optional file)
 │   │   ├── db.js           JSON-file persistence for incidents + reminders (atomic writes)
 │   │   ├── videoStore.js   Video cache, marker files, generation jobs
-│   │   └── zai.js          Singleton wrapper for z-ai-web-dev-sdk (LLM + VLM + video)
+│   │   ├── ai.js           Central Gemini text, structured output, and vision service
+│   │   └── zai.js          Video-generation provider adapter
 │   ├── data/
 │   │   ├── emergencies.js   Emergency catalogue/search metadata and legacy context
-│   │   ├── hospitals.js    30 Nigerian teaching hospitals + state/distance queries
+│   │   ├── hospitals.js    38 Nigerian hospitals + state/distance queries
 │   │   ├── video-prompts.js 12 curated clinical video-generation prompts + captions
 │   │   ├── prompts.js      Doctor system prompt + vision-analyzer base prompt
 │   │   └── db.json         Persistent incidents + reminders (auto-created)
@@ -202,7 +209,7 @@ API request limits are 64 KiB for JSON, 12 MiB decoded for images, and 17 MiB fo
 ### Design notes
 
 - **Zero external dependencies** beyond `z-ai-web-dev-sdk`. The router, logger, persistence, and static file server are all built from Node built-ins — nothing else to install, nothing to break in an upgrade.
-- **Single source of truth for data.** The 12 emergencies and 30 hospitals live in `server/data/` and are served via the API; the frontend carries its own copy for offline fallback, but the backend is authoritative.
+- **Single source of truth for data.** The 12 emergencies and 38 hospitals live in `server/data/` and are served via the API; the frontend carries its own copy for offline fallback, but the backend is authoritative.
 - **Idempotent video generation.** Marker files (`.id.generating`) coordinate generation across the server process and the batch generator, so the status endpoint always reports the true state. Cached MP4s are streamed with HTTP range support for instant seeking.
 - **Safety-first AI prompts.** The doctor system prompt enforces call-112-first for life-threatening cases, forbids recommending invasive procedures, and caps reply length. The vision prompt forbids diagnosis and demands a retake for unclear images.
 - **Path-traversal safe.** Static file serving resolves and checks that the resolved path stays inside the download directory.

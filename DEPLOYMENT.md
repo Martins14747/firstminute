@@ -8,17 +8,19 @@ when no SOS service is explicitly configured.
 
 ## Render setup
 
-1. Push the `deploy/production-readiness` branch or merge the reviewed pull
-   request into `main`.
+1. The Blueprint selects the `deploy/production-readiness-clean` branch.
+   Confirm that branch is available in the repository before applying the
+   Blueprint.
 2. In Render, choose **Blueprint** and connect this GitHub repository.
 3. Apply `render.yaml`. It creates one `firstminute-web` Docker web service in
    Frankfurt, with one instance and `/api/health` as the health check.
 4. Enter the prompted secrets (`GEMINI_API_KEY`, `ZAI_BASE_URL`, and
    `ZAI_API_KEY` if those providers are enabled). Leave `USER_WEB_URL` unset;
    this keeps unverified SOS functionality disabled.
-5. Render will assign `https://firstminute-web.onrender.com` for the service
-   name in this Blueprint. If the hostname differs, set
-   `FIRSTMINUTE_PUBLIC_ORIGIN` to the exact canonical HTTPS origin and redeploy.
+5. Do not assume a Render hostname. After Render establishes the service
+   hostname, open the service environment settings and set
+   `FIRSTMINUTE_PUBLIC_ORIGIN` to the exact canonical HTTPS origin assigned to
+   that service, with no path or trailing slash. Redeploy after setting it.
 
 The service uses the Dockerfile's Node 22 production image. The paid web
 service plan is required for Render persistent disks. Keep `numInstances: 1`;
@@ -29,7 +31,7 @@ the JSON database is not safe for concurrent application processes.
 | Variable | Required value |
 |---|---|
 | `NODE_ENV` | `production` |
-| `FIRSTMINUTE_PUBLIC_ORIGIN` | Exact HTTPS origin, for example `https://firstminute-web.onrender.com` |
+| `FIRSTMINUTE_PUBLIC_ORIGIN` | Exact canonical HTTPS origin assigned by Render; set it after the service hostname is established |
 | `DB_DIR` | `/var/data` |
 | `PORT` | Render sets this automatically |
 

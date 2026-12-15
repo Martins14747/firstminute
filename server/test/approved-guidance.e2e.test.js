@@ -19,7 +19,7 @@ before(async () => {
       ...process.env,
       NODE_ENV: 'production',
       DB_DIR,
-      FIRSTMINUTE_PUBLIC_ORIGIN: BASE,
+      FIRSTMINUTE_PUBLIC_ORIGIN: `https://firstminute.test:${PORT}`,
       PORT,
       LOG_LEVEL: 'error',
       FIRSTMINUTE_DOCJR_USE_LLM: 'false',

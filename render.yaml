@@ -1,6 +1,7 @@
 services:
   - type: web
     name: firstminute-web
+    branch: deploy/production-readiness-clean
     runtime: docker
     region: frankfurt
     plan: 0.5c-512mb
@@ -16,7 +17,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: FIRSTMINUTE_PUBLIC_ORIGIN
-        value: https://firstminute-web.onrender.com
+        sync: false
       - key: DB_DIR
         value: /var/data
       - key: TRUSTED_PROXIES

@@ -98,7 +98,8 @@ if (config.publicOrigin) {
   const parsedOrigin = new URL(config.publicOrigin);
   const isLoopback = ['localhost', '127.0.0.1', '[::1]'].includes(parsedOrigin.hostname);
   if (parsedOrigin.origin !== config.publicOrigin
-      || (process.env.NODE_ENV === 'production' && parsedOrigin.protocol !== 'https:' && !isLoopback)) {
+      || (process.env.NODE_ENV === 'production'
+        && (parsedOrigin.protocol !== 'https:' || isLoopback))) {
     throw new Error('FIRSTMINUTE_PUBLIC_ORIGIN must be a canonical origin and use HTTPS in production');
   }
 }

@@ -19,7 +19,7 @@ before(async () => {
       NODE_ENV: 'production',
       PORT,
       LOG_LEVEL: 'error',
-      FIRSTMINUTE_PUBLIC_ORIGIN: BASE,
+      FIRSTMINUTE_PUBLIC_ORIGIN: `https://firstminute.test:${PORT}`,
       USER_WEB_URL: '',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
@@ -61,4 +61,48 @@ test('alerts are hosted by the separate services while first-aid and 112 remain 
   assert.match(html, /href="tel:112"/);
   assert.match(html, /href="\/sos">Open SOS<\/a>/);
   assert.equal((await fetch(`${BASE}/api/emergencies`)).status, 200);
+});
+
+test('production accepts only the configured HTTPS origin', async () => {
+  const exact = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: `https://firstminute.test:${PORT}` },
+  });
+  assert.equal(exact.status, 200);
+  assert.equal(exact.headers.get('access-control-allow-origin'), `https://firstminute.test:${PORT}`);
+
+  const unsafeHttp = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: `http://localhost:${PORT}` },
+  });
+  assert.equal(unsafeHttp.status, 403);
+
+  const arbitraryHttps = await fetch(`${BASE}/api/health`, {
+    headers: { Origin: 'https://attacker.example' },
+  });
+  assert.equal(arbitraryHttps.status, 403);
+});
+
+test('production rejects unsafe public-origin configuration', async () => {
+  for (const publicOrigin of [
+    `http://localhost:${PORT}`,
+    `https://localhost:${PORT}`,
+  ]) {
+    const dbDir = createTestDatabaseDirectory();
+    const child = spawn(process.execPath, ['--import', 'tsx', SERVER_PATH], {
+      env: {
+        ...process.env,
+        DB_DIR: dbDir,
+        NODE_ENV: 'production',
+        PORT,
+        LOG_LEVEL: 'error',
+        FIRSTMINUTE_PUBLIC_ORIGIN: publicOrigin,
+      },
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    let stderr = '';
+    child.stderr.on('data', (chunk) => { stderr += chunk.toString(); });
+    const exitCode = await new Promise((resolve) => child.once('exit', resolve));
+    removeTestDatabaseDirectory(dbDir);
+    assert.notEqual(exitCode, 0);
+    assert.match(stderr, /FIRSTMINUTE_PUBLIC_ORIGIN/);
+  }
 });

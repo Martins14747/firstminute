@@ -25,6 +25,7 @@ RUN npm ci --omit=dev --workspaces=false
 COPY --from=build --chown=node:node /app/dist ./dist
 RUN mkdir -p /app/dist/server/data /app/dist/download/videos \
     && chown -R node:node /app/dist/server/data /app/dist/download/videos
+RUN mkdir -p /var/data && chown node:node /var/data
 
 VOLUME ["/var/data"]
 

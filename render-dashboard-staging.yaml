@@ -6,7 +6,7 @@ services:
     region: frankfurt
     plan: free
     autoDeployTrigger: off
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run test --workspace @firstminute/alert-api
     startCommand: npm run start --workspace @firstminute/alert-api
     healthCheckPath: /health
     envVars:
@@ -46,7 +46,7 @@ services:
     region: frankfurt
     plan: free
     autoDeployTrigger: off
-    buildCommand: npm ci
+    buildCommand: npm ci && npm run test --workspace @firstminute/dashboard
     startCommand: npm run start --workspace @firstminute/dashboard
     healthCheckPath: /health
     envVars:

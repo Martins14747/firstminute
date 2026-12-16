@@ -1,11 +1,6 @@
 name: FirstMinute Android debug APK
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - ".github/workflows/android-debug-apk.yml"
   pull_request:
     paths:
       - "android/**"
@@ -13,32 +8,22 @@ on:
   workflow_dispatch:
     inputs:
       source_ref:
-        description: Git branch containing the Android app source
+        description: Git branch or tag containing the Android app source
         required: true
-        default: deploy/dashboard-staging
+        default: ci/staging-apk-build-trigger
 
 permissions:
   contents: read
 
 jobs:
-  runner-probe:
-    runs-on: ubuntu-latest
-    timeout-minutes: 2
-    steps:
-      - name: Confirm GitHub hosted runner allocation
-        run: |
-          echo "RUNNER_ALLOCATION_OK"
-          uname -a
-          java -version
-
   build-debug-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Check out deployed SOS app source
+      - name: Check out Android app source
         uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.source_ref || 'deploy/dashboard-staging' }}
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_ref || github.sha }}
 
       - name: Set up Java
         uses: actions/setup-java@v4

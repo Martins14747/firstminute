@@ -25,19 +25,13 @@ services:
       - key: AGENCY_TOKEN_SECRET
         generateValue: true
       - key: ALLOWED_ORIGINS
-        value: https://firstminute-user-web-staging.onrender.com
+        value: https://firstminute-user-web-staging-kasq.onrender.com
       - key: USER_WEB_PUBLIC_URL
         value: https://firstminute-user-web-staging.onrender.com
       - key: SOS_DISPATCH_ENABLED
         value: "false"
       - key: STAGING_AGENCY_DIRECTORY
         value: "true"
-      - key: PLATFORM_SUPERADMIN_USERNAME
-        value: firstminute-admin
-      - key: PLATFORM_SUPERADMIN_PASSWORD
-        sync: false
-      - key: PLATFORM_SUPERADMIN_TOTP_SECRET
-        sync: false
 
   - type: web
     name: firstminute-agency-dashboard-staging
@@ -53,7 +47,7 @@ services:
       - key: NODE_ENV
         value: production
       - key: ALERT_API_URL
-        value: https://firstminute-alert-api-staging.onrender.com
+        value: https://firstminute-alert-api-staging-kasq.onrender.com
       - key: DASHBOARD_SERVICE_KEY
         fromService:
           type: web
@@ -62,7 +56,7 @@ services:
       - key: DASHBOARD_SESSION_SECRET
         generateValue: true
       - key: DASHBOARD_PUBLIC_URL
-        value: https://firstminute-agency-dashboard-staging.onrender.com
+        value: https://firstminute-agency-dashboard-staging-kasq.onrender.com
       - key: USER_WEB_PUBLIC_URL
         value: https://firstminute-user-web-staging.onrender.com
       - key: DASHBOARD_ALLOWED_ORIGINS

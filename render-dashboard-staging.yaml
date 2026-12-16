@@ -67,3 +67,25 @@ services:
         value: https://firstminute-user-web-staging.onrender.com
       - key: DASHBOARD_ALLOWED_ORIGINS
         value: https://firstminute-agency-dashboard-staging.onrender.com
+
+  - type: web
+    name: firstminute-user-web-staging
+    branch: deploy/dashboard-staging
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci && npm run test --workspace @firstminute/user-web
+    startCommand: npm run start --workspace @firstminute/user-web
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALERT_API_URL
+        value: https://firstminute-alert-api-staging.onrender.com
+      - key: USER_WEB_PUBLIC_URL
+        value: https://firstminute-user-web-staging.onrender.com
+      - key: DASHBOARD_PUBLIC_URL
+        value: https://firstminute-agency-dashboard-staging.onrender.com
+      - key: FIRSTMINUTE_APP_URL
+        value: https://firstminute-web-jfpv.onrender.com/firstminute.html

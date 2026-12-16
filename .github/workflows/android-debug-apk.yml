@@ -3,22 +3,33 @@ name: FirstMinute Android debug APK
 on:
   push:
     branches:
-      - deploy/dashboard-staging
+      - ci/staging-apk-build-trigger
+    paths:
+      - "android/**"
+      - ".github/workflows/android-debug-apk.yml"
+  pull_request:
     paths:
       - "android/**"
       - ".github/workflows/android-debug-apk.yml"
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Git branch or tag containing the Android app source
+        required: true
+        default: ci/staging-apk-build-trigger
 
 permissions:
   contents: read
 
 jobs:
   build-debug-apk:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Check out source
+      - name: Check out Android app source
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.sha || inputs.source_ref || github.sha }}
 
       - name: Set up Java
         uses: actions/setup-java@v4

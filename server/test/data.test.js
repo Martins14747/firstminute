@@ -63,6 +63,12 @@ test('hospitals: 38 hospitals with coordinates and contact fields', () => {
   assert.ok(HOSPITALS.every((hospital) => hospital.phone_verified !== true), 'illustrative phone numbers are never treated as verified');
 });
 
+test('hospitals: public lookup omits unverified phone numbers', () => {
+  assert.ok(listHospitals().every((hospital) => hospital.p === ''));
+  assert.equal(getHospital('luth').p, '');
+  assert.equal(getHospital('luth').phone_verified, undefined);
+});
+
 test('hospitals: listHospitals sorts by distance', () => {
   const list = listHospitals({ lat: 9.076, lng: 7.484, limit: 3 }); // Abuja
   assert.equal(list.length, 3);

@@ -169,7 +169,7 @@ async function createAlert(tapCount) {
     activeAlertId = alert.id;
     sessionStorage.setItem(ACTIVE_ALERT_KEY, activeAlertId);
     cancelPanel.classList.remove('hidden');
-    alertStatus.textContent = `${type.toUpperCase()} alert active. Location sent to the routed agency.`;
+    alertStatus.textContent = `${alert.type.toUpperCase()} alert active. Location sent to the routed agency.`;
   } catch (error) {
     alertStatus.textContent = error.code === 1
       ? 'Location permission is needed to create an alert. If in immediate danger, call 112.'
@@ -189,7 +189,7 @@ sosButton.addEventListener('click', () => {
       else {
         alertStatus.textContent = 'No alert triggered. Use 3 taps for security or 4 for medical.';
       }
-    }, 2000);
+    }, 6000);
   }
   taps += 1;
   tapCount.textContent = `Taps: ${taps} / 4`;

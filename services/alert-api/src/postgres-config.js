@@ -32,18 +32,28 @@ export function getPostgresSslOptions(env = process.env) {
     : undefined;
 }
 
+export function normalizePostgresPoolUrl(connectionString, env = process.env) {
+  const url = new URL(normalizePostgresUrl(connectionString));
+  if (getPostgresSslOptions(env)) url.searchParams.delete('sslmode');
+  return url.toString();
+}
+
 export function createPostgresPool(connectionString, options = {}) {
+  const ssl = getPostgresSslOptions();
   return new Pool({
-    connectionString: normalizePostgresUrl(connectionString),
-    ...(getPostgresSslOptions() ? { ssl: getPostgresSslOptions() } : {}),
+    connectionString: normalizePostgresPoolUrl(connectionString),
+    ...(ssl ? { ssl } : {}),
     ...options,
   });
 }
 
 export function createDirectPostgresPool(connectionString, options = {}) {
+  const ssl = getPostgresSslOptions();
+  const normalized = new URL(normalizeDirectPostgresUrl(connectionString));
+  if (ssl) normalized.searchParams.delete('sslmode');
   return new Pool({
-    connectionString: normalizeDirectPostgresUrl(connectionString),
-    ...(getPostgresSslOptions() ? { ssl: getPostgresSslOptions() } : {}),
+    connectionString: normalized.toString(),
+    ...(ssl ? { ssl } : {}),
     ...options,
   });
 }

@@ -157,6 +157,16 @@ export function createAlertApi({
     const url = new URL(request.url, 'http://alert-api.local');
     const pathname = url.pathname;
     const ip = request.socket.remoteAddress || 'unknown';
+    const mediaPath = pathname.includes('/media-request') || pathname.endsWith('/media-session');
+    const dispatchMutation = request.method === 'POST' && (
+      pathname === '/v1/alerts'
+      || /^\/v1\/alerts\/[^/]+\/cancel$/.test(pathname)
+      || /^\/v1\/agency\/alerts\/[^/]+\/(accept|close|media-token|media-session|media-request\/stop)$/.test(pathname)
+    );
+    if (env.SOS_DISPATCH_ENABLED === 'false' && (dispatchMutation || mediaPath)) {
+      send(response, 503, { error: 'sos_dispatch_disabled' });
+      return;
+    }
     const isCancelRoute = request.method === 'POST' && /^\/v1\/alerts\/[^/]+\/cancel$/.test(pathname);
     const isReportRoute = request.method === 'POST' && pathname === '/v1/reports';
     const isAgencyRoute = pathname.startsWith('/v1/agency/');
@@ -548,12 +558,14 @@ async function start() {
     const { server, service } = createAlertApi({ pool, repository });
     const retentionMs = Number(process.env.ALERT_RETENTION_MS || 24 * 60 * 60_000);
     const workers = [
+      ...(process.env.SOS_DISPATCH_ENABLED === 'false' ? [] : [
       setInterval(() => service.deliverPendingNotifications().catch((error) => {
         process.stderr.write(`${JSON.stringify({ event: 'outbox_worker_failed', code: error.code || 'worker_error' })}\n`);
       }), 1000),
       setInterval(() => service.escalateOverdue().catch(() => {
         process.stderr.write(`${JSON.stringify({ event: 'escalation_worker_failed' })}\n`);
       }), 1000),
+      ]),
       setInterval(() => service.pruneExpiredData(retentionMs).catch(() => {
         process.stderr.write(`${JSON.stringify({ event: 'retention_worker_failed' })}\n`);
       }), 60_000),

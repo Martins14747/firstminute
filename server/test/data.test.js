@@ -59,7 +59,7 @@ test('hospitals: 38 hospitals with coordinates and contact fields', () => {
   for (const id of ['atbuth', 'fetha', 'bsuth', 'ucth', 'lautech-osogbo', 'buth', 'mauth-yola', 'fmc-umuahia']) {
     assert.ok(getHospital(id), `includes added facility ${id}`);
   }
-  assert.ok(HOSPITALS.filter((hospital) => hospital.p === '').length >= 8, 'added facilities do not invent phone numbers');
+  assert.ok(HOSPITALS.every((hospital) => hospital.p === ''), 'unverified illustrative phone numbers are not stored in the public dataset');
   assert.ok(HOSPITALS.every((hospital) => hospital.phone_verified !== true), 'illustrative phone numbers are never treated as verified');
 });
 

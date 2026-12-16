@@ -27,7 +27,7 @@ services:
       - key: ALLOWED_ORIGINS
         value: https://firstminute-user-web-staging-kasq.onrender.com
       - key: USER_WEB_PUBLIC_URL
-        value: https://firstminute-user-web-staging.onrender.com
+        value: https://firstminute-user-web-staging-kasq.onrender.com
       - key: SOS_DISPATCH_ENABLED
         value: "false"
       - key: STAGING_AGENCY_DIRECTORY
@@ -58,9 +58,9 @@ services:
       - key: DASHBOARD_PUBLIC_URL
         value: https://firstminute-agency-dashboard-staging-kasq.onrender.com
       - key: USER_WEB_PUBLIC_URL
-        value: https://firstminute-user-web-staging.onrender.com
+        value: https://firstminute-user-web-staging-kasq.onrender.com
       - key: DASHBOARD_ALLOWED_ORIGINS
-        value: https://firstminute-agency-dashboard-staging.onrender.com
+        value: https://firstminute-agency-dashboard-staging-kasq.onrender.com
 
   - type: web
     name: firstminute-user-web-staging
@@ -76,10 +76,10 @@ services:
       - key: NODE_ENV
         value: production
       - key: ALERT_API_URL
-        value: https://firstminute-alert-api-staging.onrender.com
+        value: https://firstminute-alert-api-staging-kasq.onrender.com
       - key: USER_WEB_PUBLIC_URL
-        value: https://firstminute-user-web-staging.onrender.com
+        value: https://firstminute-user-web-staging-kasq.onrender.com
       - key: DASHBOARD_PUBLIC_URL
-        value: https://firstminute-agency-dashboard-staging.onrender.com
+        value: https://firstminute-agency-dashboard-staging-kasq.onrender.com
       - key: FIRSTMINUTE_APP_URL
         value: https://firstminute-web-jfpv.onrender.com/firstminute.html

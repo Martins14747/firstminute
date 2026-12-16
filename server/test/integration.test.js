@@ -236,7 +236,8 @@ test('GET /api/hospitals/luth returns detail', async () => {
   const { status, body } = await getJSON('/api/hospitals/luth');
   assert.equal(status, 200);
   assert.equal(body.s, 'Lagos');
-  assert.ok(body.p);
+  assert.equal(body.p, '', 'unverified hospital phone numbers are withheld');
+  assert.notEqual(body.phone_verified, true);
 });
 
 test('GET /api/hospitals/unknown → 404', async () => {

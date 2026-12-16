@@ -43,10 +43,19 @@ export const HOSPITALS = [
   { id: 'fmc-umuahia', n: 'Federal Medical Centre, Umuahia', s: 'Abia', t: '', p: '', lat: 5.5193824, lng: 7.4961292 },
 ];
 
+function publicHospital(hospital) {
+  return {
+    ...hospital,
+    // Phone numbers are not exposed until a human has verified the contact.
+    p: hospital.phone_verified === true ? hospital.p : '',
+  };
+}
+
 export const HOSPITAL_IDS = HOSPITALS.map((h) => h.id);
 
 export function getHospital(id) {
-  return HOSPITALS.find((h) => h.id === id) || null;
+  const hospital = HOSPITALS.find((h) => h.id === id);
+  return hospital ? publicHospital(hospital) : null;
 }
 
 /**
@@ -70,7 +79,7 @@ export function listHospitals(opts = {}) {
     list.sort((a, b) => a.n.localeCompare(b.n));
   }
   if (opts.limit) list = list.slice(0, opts.limit);
-  return list;
+  return list.map(publicHospital);
 }
 
 function haversineKm(lat1, lng1, lat2, lng2) {

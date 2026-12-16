@@ -86,5 +86,5 @@ test('Render staging can opt into encrypted TLS without validating its self-sign
     { ALERT_API_DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' },
   );
   assert.equal(new URL(stagingUrl).searchParams.has('sslmode'), false);
-  assert.equal(new URL(normalizePostgresPoolUrl('postgres://app:secret@db.example/neondb')).searchParams.get('sslmode'), 'require');
+  assert.equal(new URL(normalizePostgresPoolUrl('postgres://app:secret@db.example/neondb', {})).searchParams.get('sslmode'), 'require');
 });

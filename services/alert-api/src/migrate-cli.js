@@ -1,7 +1,13 @@
-import { Pool } from 'pg';
+import {
+  assertSafeTestDatabaseUrl, createDirectPostgresPool, getAlertApiDirectDatabaseUrl,
+} from './postgres-config.js';
 import { migrate } from './migrations.js';
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+const testBranch = process.argv.includes('--test');
+const connectionString = testBranch
+  ? assertSafeTestDatabaseUrl(process.env.ALERT_API_TEST_DATABASE_URL)
+  : getAlertApiDirectDatabaseUrl();
+const pool = createDirectPostgresPool(connectionString);
 try {
   await migrate(pool);
 } finally {

@@ -168,11 +168,36 @@ function persist(): void {
   const tmp = DB_FILE + '.tmp';
   try {
     fs.mkdirSync(DB_DIR, { recursive: true });
-    fs.writeFileSync(tmp, JSON.stringify(_state, null, 2));
-    fs.renameSync(tmp, DB_FILE);
+    fs.writeFileSync(tmp, JSON.stringify(_state, null, 2), { mode: 0o600 });
+    if (fs.existsSync(DB_FILE)) {
+      try {
+        fs.renameSync(tmp, DB_FILE);
+      } catch {
+        fs.copyFileSync(tmp, DB_FILE);
+        fs.unlinkSync(tmp);
+      }
+    } else {
+      fs.renameSync(tmp, DB_FILE);
+    }
+    fs.chmodSync(DB_FILE, 0o600);
   } catch {
     logger.error('db persist failed');
     throw new Error('database unavailable');
+  }
+}
+
+export function verifyDatabaseStorage(): void {
+  fs.mkdirSync(DB_DIR, { recursive: true, mode: 0o700 });
+  fs.accessSync(DB_DIR, fs.constants.W_OK);
+  const probe = path.join(DB_DIR, `.health-${process.pid}-${randomUUID()}.tmp`);
+  fs.writeFileSync(probe, 'ok', { flag: 'wx', mode: 0o600 });
+  try {
+    fs.renameSync(probe, probe + '.check');
+  } finally {
+    try {
+      fs.unlinkSync(probe);
+      fs.unlinkSync(probe + '.check');
+    } catch {}
   }
 }
 

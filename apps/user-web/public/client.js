@@ -1,3 +1,5 @@
+import { Room, RoomEvent, createLocalTracks } from 'livekit-client';
+
 const API = window.FIRSTMINUTE_CONFIG.alertApiUrl.replace(/\/+$/, '');
 const DB_NAME = 'firstminute-device';
 const DB_STORE = 'identity';
@@ -6,19 +8,52 @@ const contactsElement = document.querySelector('#contacts');
 const addContactButton = document.querySelector('#add-contact');
 const setupForm = document.querySelector('#setup-form');
 const setupStatus = document.querySelector('#setup-status');
+const reportForm = document.querySelector('#report-form');
+const reportStatus = document.querySelector('#report-status');
 const setupPanel = document.querySelector('#setup');
 const sosPanel = document.querySelector('#sos-panel');
-const sosButton = document.querySelector('#sos');
-const tapCount = document.querySelector('#tap-count');
 const alertStatus = document.querySelector('#alert-status');
 const cancelPanel = document.querySelector('#cancel-panel');
 const cancelPinInput = document.querySelector('#cancel-pin');
 const editSetupButton = document.querySelector('#edit-setup');
+const mediaConsentPanel = document.querySelector('#media-consent');
+const mediaConsentMessage = document.querySelector('#media-consent-message');
+const allowMediaButton = document.querySelector('#allow-media');
+const declineMediaButton = document.querySelector('#decline-media');
+const stopMediaButton = document.querySelector('#stop-media');
+const backgroundSettingsButton = document.querySelector('#background-settings');
 let identity;
-let taps = 0;
-let tapTimer;
 let activeAlertId = sessionStorage.getItem(ACTIVE_ALERT_KEY);
 let triggering = false;
+let deviceSetupReady = false;
+let setupConsented = false;
+let hardwareTriggerQueued = false;
+let locationWatchId;
+let pendingReportIdempotencyKey;
+let mediaRequestTimer;
+let lastMediaRequestId = sessionStorage.getItem('firstminute_media_request_seen');
+let mediaRoom;
+let currentMediaRequestId;
+let mediaStarting = false;
+let mediaStartAttempt = 0;
+let pendingNativeMediaDecision;
+let processingNativeMediaDecision = false;
+let pendingMediaTracks = [];
+
+function startNativeMediaCapture() {
+  const bridge = window.AndroidFirstMinute;
+  if (!bridge) return;
+  if (typeof bridge.startLiveMediaCapture !== 'function'
+      || bridge.startLiveMediaCapture() !== true) {
+    throw new Error(
+      'Android could not enable screen-off sharing. Start sharing with FirstMinute open and unlocked, and enable its notifications.',
+    );
+  }
+}
+
+function stopNativeMediaCapture() {
+  window.AndroidFirstMinute?.stopLiveMediaCapture?.();
+}
 
 document.querySelector('#first-aid-link').href = window.FIRSTMINUTE_CONFIG.firstAidUrl;
 
@@ -100,6 +135,36 @@ async function signedRequest(path, body = null, method = 'POST') {
   return result;
 }
 
+function stopLocationWatch() {
+  if (locationWatchId !== undefined) {
+    navigator.geolocation.clearWatch(locationWatchId);
+    locationWatchId = undefined;
+  }
+}
+
+function requestCurrentPosition(options) {
+  return new Promise((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(resolve, reject, options);
+  });
+}
+
+function startLocationWatch(alertId, state, lga) {
+  stopLocationWatch();
+  if (!navigator.geolocation?.watchPosition) return;
+  locationWatchId = navigator.geolocation.watchPosition(({ coords }) => {
+    void signedRequest(`/v1/device/alerts/${alertId}/location`, {
+      lat: coords.latitude,
+      lng: coords.longitude,
+      state,
+      lga,
+    }).catch(() => {
+      alertStatus.textContent = 'Live location update unavailable. If in immediate danger, call 112.';
+    });
+  }, () => {
+    alertStatus.textContent = 'Live location unavailable. If in immediate danger, call 112.';
+  }, { enableHighAccuracy: true, maximumAge: 5000 });
+}
+
 function addContactRow(contact = {}) {
   if (contactsElement.children.length >= 5) return;
   const row = document.createElement('div');
@@ -109,7 +174,10 @@ function addContactRow(contact = {}) {
     <button type="button" class="secondary remove-contact">Remove</button>`;
   row.querySelector('[name="contactName"]').value = contact.name || '';
   row.querySelector('[name="contactPhone"]').value = contact.phone || '';
-  row.querySelector('.remove-contact').addEventListener('click', () => row.remove());
+  row.querySelector('.remove-contact').addEventListener('click', () => {
+    row.remove();
+    addContactButton.disabled = contactsElement.children.length >= 5;
+  });
   contactsElement.append(row);
   addContactButton.disabled = contactsElement.children.length >= 5;
 }
@@ -130,6 +198,7 @@ setupForm.addEventListener('submit', async (event) => {
   const form = new FormData(setupForm);
   const contacts = collectContacts();
   try {
+    await registerDevice();
     await signedRequest('/v1/device/setup', {
       consent: true,
       state: form.get('state').trim(),
@@ -138,18 +207,319 @@ setupForm.addEventListener('submit', async (event) => {
       pin: form.get('pin'),
       duressPin: form.get('duressPin'),
     });
+    setupConsented = true;
     setupStatus.textContent = 'Consent saved. Your setup is ready.';
     setupForm.classList.add('hidden');
     sosPanel.classList.remove('hidden');
+    editSetupButton.classList.remove('hidden');
   } catch (error) {
     setupStatus.textContent = error.message;
   }
 });
 
-async function createAlert(tapCount) {
+reportForm.addEventListener('input', () => {
+  pendingReportIdempotencyKey = undefined;
+});
+
+reportForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  reportStatus.textContent = 'Requesting your current location…';
+  const form = new FormData(reportForm);
+  const state = form.get('state').trim();
+  const lga = form.get('lga').trim();
+  try {
+    if (!window.isSecureContext) {
+      throw new Error('Location permission requires HTTPS on your phone. An HTTP LAN address cannot request location.');
+    }
+    if (!navigator.geolocation?.getCurrentPosition) {
+      throw new Error('Location is unavailable in this browser.');
+    }
+    let position;
+    try {
+      position = await requestCurrentPosition({
+        enableHighAccuracy: true,
+        timeout: 15_000,
+        maximumAge: 0,
+      });
+    } catch (error) {
+      if (error.code !== 3) throw error;
+      reportStatus.textContent = 'GPS is taking longer than expected; trying network-based location…';
+      position = await requestCurrentPosition({
+        enableHighAccuracy: false,
+        timeout: 30_000,
+        maximumAge: 0,
+      });
+    }
+    const { coords } = position;
+    const location = {
+      lat: coords.latitude,
+      lng: coords.longitude,
+      accuracyMeters: coords.accuracy,
+    };
+    if (!pendingReportIdempotencyKey) {
+      pendingReportIdempotencyKey = crypto.randomUUID();
+    }
+    const report = await signedRequest('/v1/reports', {
+      consent: true,
+      description: form.get('description').trim(),
+      location: { ...location, state, lga },
+      idempotencyKey: pendingReportIdempotencyKey,
+    });
+    pendingReportIdempotencyKey = undefined;
+    if (report.routed) {
+      reportForm.elements.description.value = '';
+      reportForm.elements.consent.checked = false;
+      reportStatus.textContent = 'Report submitted for agency review. No emergency dispatch, contact notification, or alarm was triggered.';
+    } else {
+      reportStatus.textContent = 'Report not sent or stored because no security agency matches this area. If anyone is in immediate danger, call 112.';
+    }
+  } catch (error) {
+    reportStatus.textContent = error.code === 1
+      ? 'Location permission is needed to submit this report. Nothing was sent.'
+      : error.code === 3
+        ? 'Location request timed out. Turn on device Location and retry outdoors or near a window. Nothing was sent.'
+      : `Report not sent: ${error.message}`;
+  }
+});
+
+async function checkMediaRequest(alertId) {
+  try {
+    const result = await signedRequest(
+      `/v1/device/alerts/${alertId}/media-request`, null, 'GET',
+    );
+    const request = result.request;
+    syncNativeMediaRequestAccess(alertId, result.alertActive, request);
+    if (!result.alertActive) {
+      mediaConsentPanel.classList.add('hidden');
+      await stopLiveMedia(false);
+      currentMediaRequestId = null;
+      return;
+    }
+    if (!request) {
+      mediaConsentPanel.classList.add('hidden');
+      if (mediaRoom) await stopLiveMedia(false);
+      currentMediaRequestId = null;
+      return;
+    }
+    const changedRequest = request.requestId !== currentMediaRequestId;
+    currentMediaRequestId = request.requestId;
+    if (request.status === 'pending') {
+      mediaConsentPanel.classList.remove('hidden');
+      allowMediaButton.classList.remove('hidden');
+      declineMediaButton.classList.remove('hidden');
+      stopMediaButton.classList.add('hidden');
+      if (changedRequest) {
+        mediaConsentMessage.textContent = 'Your assigned agency requested live media. If you allow, camera and microphone access will be requested. Sharing continues with the screen off; Android shows an ongoing notification and camera/microphone indicators. This uses extra battery.';
+      }
+      if (request.requestId !== lastMediaRequestId) {
+        lastMediaRequestId = request.requestId;
+        sessionStorage.setItem('firstminute_media_request_seen', request.requestId);
+      }
+    } else if (request.status === 'accepted' && (mediaRoom || mediaStarting)) {
+      mediaConsentPanel.classList.remove('hidden');
+      allowMediaButton.classList.add('hidden');
+      declineMediaButton.classList.add('hidden');
+      stopMediaButton.classList.remove('hidden');
+      mediaConsentMessage.textContent = 'Live camera and microphone are being shared with your assigned agency, including with the screen off. Android shows an ongoing notification and camera/microphone indicators. Tap Stop sharing at any time.';
+    } else if (request.status === 'accepted') {
+      mediaConsentPanel.classList.remove('hidden');
+      allowMediaButton.classList.add('hidden');
+      declineMediaButton.classList.add('hidden');
+      stopMediaButton.classList.remove('hidden');
+      mediaConsentMessage.textContent = 'You approved this request, but the live stream is not connected. Tap Stop sharing to end the approval.';
+    } else {
+      mediaConsentPanel.classList.add('hidden');
+      if (mediaRoom) await stopLiveMedia(false);
+    }
+  } catch (error) {
+    alertStatus.textContent = `Could not check for agency media requests: ${error.message}`;
+  }
+}
+
+async function respondToMediaRequest(decision) {
+  const alertId = activeAlertId;
+  const requestId = currentMediaRequestId;
+  if (!alertId || !requestId) return;
+  allowMediaButton.disabled = true;
+  declineMediaButton.disabled = true;
+  try {
+    if (decision === 'declined') {
+      await signedRequest(
+        `/v1/device/alerts/${alertId}/media-request/${requestId}/respond`,
+        { decision: 'declined' },
+      );
+      mediaConsentPanel.classList.add('hidden');
+      alertStatus.textContent = 'You declined the live camera and microphone request.';
+      return;
+    }
+
+    mediaStarting = true;
+    mediaConsentMessage.textContent = 'Requesting camera and microphone permission…';
+    const attempt = ++mediaStartAttempt;
+    const tracks = await createLocalTracks({ audio: true, video: true });
+    if (attempt !== mediaStartAttempt) {
+      tracks.forEach((track) => track.stop());
+      return;
+    }
+    pendingMediaTracks = tracks;
+    let response;
+    let room;
+    try {
+      startNativeMediaCapture();
+      response = await signedRequest(
+        `/v1/device/alerts/${alertId}/media-request/${requestId}/respond`,
+        { decision: 'accepted' },
+      );
+      if (attempt !== mediaStartAttempt) {
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      room = new Room();
+      room.on(RoomEvent.Disconnected, () => {
+        if (mediaRoom !== room) return;
+        mediaRoom = undefined;
+        for (const publication of room.localParticipant.trackPublications.values()) {
+          publication.track?.stop();
+        }
+        alertStatus.textContent = 'Live media disconnected. Camera and microphone were stopped.';
+        void stopLiveMedia(false);
+      });
+      await room.connect(response.serverUrl, response.token);
+      for (const track of tracks) await room.localParticipant.publishTrack(track);
+      if (attempt !== mediaStartAttempt) {
+        room.disconnect();
+        tracks.forEach((track) => track.stop());
+        return;
+      }
+      mediaRoom = room;
+      mediaStarting = false;
+      pendingMediaTracks = [];
+    } catch (error) {
+      room?.disconnect();
+      stopNativeMediaCapture();
+      mediaStarting = false;
+      pendingMediaTracks = [];
+      tracks.forEach((track) => track.stop());
+      if (response?.accepted) {
+        await signedRequest(
+          `/v1/device/alerts/${alertId}/media-request/${requestId}/stop`, {},
+        ).catch((stopError) => {
+          alertStatus.textContent = `Live media failed to start, and the stop request could not be sent: ${stopError.message}`;
+        });
+      }
+      throw error;
+    }
+    mediaConsentPanel.classList.remove('hidden');
+    mediaConsentMessage.textContent = 'Live camera and microphone are being shared with your assigned agency, including with the screen off. Android shows an ongoing notification and camera/microphone indicators. Tap Stop sharing at any time.';
+    allowMediaButton.classList.add('hidden');
+    declineMediaButton.classList.add('hidden');
+    stopMediaButton.classList.remove('hidden');
+    alertStatus.textContent = 'Live media started after your approval.';
+  } catch (error) {
+    mediaConsentMessage.textContent = `Live media did not start: ${error.message}. Your camera and microphone are not being shared.`;
+  } finally {
+    mediaStarting = false;
+    allowMediaButton.disabled = false;
+    declineMediaButton.disabled = false;
+  }
+}
+
+async function processPendingNativeMediaDecision() {
+  if (!deviceSetupReady || !pendingNativeMediaDecision || processingNativeMediaDecision) return;
+  if (!setupConsented) {
+    pendingNativeMediaDecision = undefined;
+    alertStatus.textContent = 'Complete emergency setup before responding to an agency request.';
+    return;
+  }
+  const pending = pendingNativeMediaDecision;
+  processingNativeMediaDecision = true;
+  try {
+    const result = await signedRequest(
+      `/v1/device/alerts/${pending.alertId}/media-request`, null, 'GET',
+    );
+    if (!result.alertActive
+        || result.request?.requestId !== pending.requestId
+        || result.request.status !== 'pending') {
+      pendingNativeMediaDecision = undefined;
+      alertStatus.textContent = 'This agency media request is no longer active.';
+      await checkMediaRequest(pending.alertId);
+      return;
+    }
+    activeAlertId = pending.alertId;
+    currentMediaRequestId = pending.requestId;
+    pendingNativeMediaDecision = undefined;
+    await respondToMediaRequest(pending.decision);
+  } catch (error) {
+    pendingNativeMediaDecision = undefined;
+    alertStatus.textContent = `Could not verify the agency media request: ${error.message}`;
+  } finally {
+    processingNativeMediaDecision = false;
+  }
+}
+
+async function stopLiveMedia(notify = true) {
+  mediaStartAttempt += 1;
+  mediaStarting = false;
+  pendingMediaTracks.forEach((track) => track.stop());
+  pendingMediaTracks = [];
+  if (mediaRoom) {
+    const room = mediaRoom;
+    mediaRoom = undefined;
+    for (const publication of room.localParticipant.trackPublications.values()) {
+      publication.track?.stop();
+    }
+    room.disconnect();
+  }
+  stopNativeMediaCapture();
+  mediaConsentPanel.classList.add('hidden');
+  if (notify && activeAlertId && currentMediaRequestId) {
+    await signedRequest(
+      `/v1/device/alerts/${activeAlertId}/media-request/${currentMediaRequestId}/stop`, {},
+    );
+  }
+}
+
+allowMediaButton.addEventListener('click', () => void respondToMediaRequest('accepted'));
+declineMediaButton.addEventListener('click', () => void respondToMediaRequest('declined'));
+stopMediaButton.addEventListener('click', async () => {
+  try {
+    await stopLiveMedia();
+    alertStatus.textContent = 'Live media stopped.';
+  } catch (error) {
+    alertStatus.textContent = `Live media stopped on this device, but the agency could not be notified: ${error.message}`;
+  }
+});
+
+backgroundSettingsButton.addEventListener('click', () => {
+  if (window.AndroidFirstMinute?.openBackgroundSettings) {
+    window.AndroidFirstMinute.openBackgroundSettings();
+  } else {
+    alertStatus.textContent = 'Open Android app settings and allow background location and unrestricted battery use.';
+  }
+});
+
+function startMediaRequestPolling(alertId) {
+  if (mediaRequestTimer) clearInterval(mediaRequestTimer);
+  void checkMediaRequest(alertId);
+  mediaRequestTimer = setInterval(() => {
+    if (activeAlertId === alertId) void checkMediaRequest(alertId);
+  }, 5_000);
+}
+
+function syncNativeMediaRequestAccess(alertId, alertActive, request) {
+  const bridge = window.AndroidFirstMinute;
+  if (!bridge) return;
+  if (alertActive && request?.status === 'pending') {
+    bridge.showMediaRequestAccess?.(alertId, request.requestId);
+  } else {
+    bridge.clearMediaRequestAccess?.();
+  }
+}
+
+async function createAlert() {
   if (triggering) return;
   triggering = true;
-  alertStatus.textContent = `Requesting current location for ${tapCount === 3 ? 'security' : 'medical'} alert…`;
+  alertStatus.textContent = 'Requesting current location and distress permissions…';
   try {
     const location = await new Promise((resolve, reject) => {
       navigator.geolocation.getCurrentPosition(
@@ -162,14 +532,24 @@ async function createAlert(tapCount) {
     const state = form.get('state')?.trim() || setupForm.querySelector('[name="state"]').value.trim();
     const lga = form.get('lga')?.trim() || setupForm.querySelector('[name="lga"]').value.trim();
     const alert = await signedRequest('/v1/alerts', {
-      tapCount,
+      tapCount: 3,
       location: { ...location, state, lga },
       idempotencyKey: crypto.randomUUID(),
     });
     activeAlertId = alert.id;
     sessionStorage.setItem(ACTIVE_ALERT_KEY, activeAlertId);
     cancelPanel.classList.remove('hidden');
-    alertStatus.textContent = `${type.toUpperCase()} alert active. Location sent to the routed agency.`;
+    startLocationWatch(alert.id, state, lga);
+    startMediaRequestPolling(alert.id);
+    alertStatus.textContent = `${alert.type.toUpperCase()} alert active. Location sent to the routed agencies.`;
+    if (window.AndroidFirstMinute?.sendEmergencySms) {
+      window.AndroidFirstMinute.sendEmergencySms(JSON.stringify({
+        alertId: alert.id,
+        lat: location.lat,
+        lng: location.lng,
+        contacts: collectContacts(),
+      }));
+    }
   } catch (error) {
     alertStatus.textContent = error.code === 1
       ? 'Location permission is needed to create an alert. If in immediate danger, call 112.'
@@ -177,28 +557,45 @@ async function createAlert(tapCount) {
   } finally {
     triggering = false;
   }
+
 }
 
-sosButton.addEventListener('click', () => {
-  if (taps === 0) {
-    tapTimer = setTimeout(() => {
-      const count = taps;
-      taps = 0;
-      tapCount.textContent = 'Taps: 0 / 4';
-      if (count === 3 || count === 4) void createAlert(count);
-      else {
-        alertStatus.textContent = 'No alert triggered. Use 3 taps for security or 4 for medical.';
-      }
-    }, 2000);
-  }
-  taps += 1;
-  tapCount.textContent = `Taps: ${taps} / 4`;
-  if (taps > 4) {
-    clearTimeout(tapTimer);
-    taps = 0;
-    tapCount.textContent = 'Tap count reset';
-    return;
-  }
+
+window.FirstMinuteHardware = Object.freeze({
+  openMediaRequest: (alertId, requestId, decision) => {
+    if (typeof alertId !== 'string' || !alertId) return false;
+    activeAlertId = alertId;
+    sessionStorage.setItem(ACTIVE_ALERT_KEY, activeAlertId);
+    cancelPanel.classList.remove('hidden');
+    if (typeof requestId === 'string' && requestId) currentMediaRequestId = requestId;
+    if ((decision === 'accepted' || decision === 'declined')
+        && typeof requestId === 'string' && requestId) {
+      pendingNativeMediaDecision = { alertId, requestId, decision };
+    }
+    if (deviceSetupReady && setupConsented) {
+      startMediaRequestPolling(alertId);
+      if (pendingNativeMediaDecision) void processPendingNativeMediaDecision();
+    }
+    return true;
+  },
+  stopLiveMediaFromAndroid: () => {
+    stopMediaButton.click();
+    return true;
+  },
+  triggerSecurityAlert: () => {
+    if (triggering || hardwareTriggerQueued) return true;
+    if (!deviceSetupReady) {
+      hardwareTriggerQueued = true;
+      alertStatus.textContent = 'Preparing emergency setup…';
+      return true;
+    }
+    if (!setupConsented) {
+      alertStatus.textContent = 'Complete emergency setup before using the hardware SOS trigger.';
+      return false;
+    }
+    void createAlert();
+    return true;
+  },
 });
 
 editSetupButton.addEventListener('click', () => {
@@ -212,11 +609,13 @@ document.querySelector('#cancel-alert').addEventListener('click', async () => {
     const result = await signedRequest(`/v1/alerts/${activeAlertId}/cancel`, {
       pin: cancelPinInput.value,
     });
-    alertStatus.textContent = result.duress
-      ? 'Alert cancelled.'
-      : 'Alert cancelled and contacts and dashboard notified.';
+    alertStatus.textContent = 'Alert cancelled.';
+    stopLocationWatch();
     activeAlertId = null;
     sessionStorage.removeItem(ACTIVE_ALERT_KEY);
+    if (mediaRequestTimer) clearInterval(mediaRequestTimer);
+    mediaRequestTimer = undefined;
+    await stopLiveMedia(false);
     cancelPanel.classList.add('hidden');
     cancelPinInput.value = '';
   } catch (error) {
@@ -230,8 +629,11 @@ try {
   const setupResult = await signedRequest('/v1/device/setup', null, 'GET');
   setupPanel.classList.remove('hidden');
   if (setupResult.consented) {
+    setupConsented = true;
     setupForm.querySelector('[name="state"]').value = setupResult.state || '';
     setupForm.querySelector('[name="lga"]').value = setupResult.lga || '';
+    reportForm.querySelector('[name="state"]').value = setupResult.state || '';
+    reportForm.querySelector('[name="lga"]').value = setupResult.lga || '';
     contactsElement.replaceChildren();
     setupResult.contacts.forEach(addContactRow);
     sosPanel.classList.remove('hidden');
@@ -239,7 +641,19 @@ try {
     editSetupButton.classList.remove('hidden');
     setupForm.classList.add('hidden');
     if (activeAlertId) cancelPanel.classList.remove('hidden');
+    if (activeAlertId) startLocationWatch(activeAlertId, setupResult.state, setupResult.lga);
+    if (activeAlertId) startMediaRequestPolling(activeAlertId);
+  }
+  deviceSetupReady = true;
+  if (pendingNativeMediaDecision) void processPendingNativeMediaDecision();
+  if (hardwareTriggerQueued) {
+    hardwareTriggerQueued = false;
+    if (setupConsented) void createAlert();
+    else alertStatus.textContent = 'Complete emergency setup before using the hardware SOS trigger.';
   }
 } catch {
+  deviceSetupReady = true;
+  hardwareTriggerQueued = false;
+  alertStatus.textContent = 'SOS not sent: device setup is unavailable. Check your connection and try again.';
   setupStatus.textContent = 'Device registration unavailable. Emergency guidance and 112 remain available.';
 }

@@ -15,7 +15,7 @@ A mobile-first web app that helps ordinary Nigerians respond to medical emergenc
 npm install
 ```
 
-This installs the only runtime dependency: `z-ai-web-dev-sdk` (the AI SDK for the doctor chat, vision analysis, and video generation). The backend uses **zero other dependencies** — the router, logger, persistence, and static file server are all built from Node.js built-ins.
+This installs the official `@google/genai` SDK for doctor classification, general chat, and image analysis, plus `z-ai-web-dev-sdk` for video generation. The router, logger, persistence, and static file server use Node.js built-ins.
 
 > Requires Node.js 20 or newer.
 
@@ -30,30 +30,158 @@ Then open **http://localhost:8787/firstminute.html** in your browser.
 
 To use it from your phone on the same Wi-Fi, find your machine's LAN IP (e.g. `192.168.x.x`) and open `http://192.168.x.x:8787/firstminute.html`. Camera, mic, and geolocation require a secure context — see "Browser support" below; on a real deployment, host behind HTTPS.
 
+## Product boundaries
+
+This repository contains multiple connected products, not one app with several
+modes:
+
+- **FirstMinute medical guidance** is a separate first-aid product. It owns its
+  guidance and medical-assistant experience and does not require distress
+  services or an agency-dashboard login.
+- **Distress response** is a separate user-facing product for raising medical
+  or security alerts. `apps/user-web` is its device-key-authenticated SOS UI;
+  `services/alert-api` owns distress alert data and routing.
+- **Agency dashboard** is a separate, privileged product for dispatchers and
+  agencies. `apps/dashboard` owns that interface and its server.
+
+Integration rule: connect products through explicit service APIs and shared
+contracts, not by merging their screens or responsibilities. Keep
+product-specific workflows and access controls with their owning app/service;
+share only the data and capabilities needed for an authorized cross-product
+workflow.
+
 ## Distress services (local demo)
 
-Security and medical distress now run as separate workspaces: `services/alert-api` owns alert data and routing in PostgreSQL, `apps/dashboard` is the agency-only UI/server, and `apps/user-web` is the device-key-authenticated SOS UI. The existing FirstMinute first-aid app remains separate at `http://localhost:8787`; its emergency and 112 guidance does not require the distress setup or dashboard login.
+The FirstMinute first-aid app runs separately at `http://localhost:8787`.
 
-Run the local stack with `docker compose up`, then open the SOS app at `http://user.localhost:3002` and agency dashboard at `http://dashboard.localhost:3001`. The separate local hostnames keep dashboard cookies out of the user app. PostgreSQL migrations run on API startup and local-only police, ambulance, and hospital demo tenants are seeded. The stubs do not send SMS or contact emergency services. See [DEMO.md](./DEMO.md), [DEPLOYMENT.md](./DEPLOYMENT.md), and [SECURITY-SCOPE.md](./SECURITY-SCOPE.md).
+### Target cross-product workflows
 
-Run service tests with `npm run test:workspaces`. Generate shared API types from the OpenAPI contract using `npm run generate --workspace @firstminute/shared`. Workspace tests use an isolated in-memory PostgreSQL-compatible test database; Docker Compose uses PostgreSQL.
+- **Medical:** A person uses FirstMinute for first-aid steps or the AI doctor,
+  or calls emergency services directly. A separate SOS action can create a
+  medical distress alert for the agency dashboard, which sounds an alert and
+  displays the available location. Calling emergency services directly and
+  creating a dashboard alert are distinct actions.
+- **Security:** A person can submit a suspicious-activity report with location
+  for a separate, non-urgent agency review queue, or trigger a security SOS
+  for the dashboard. Reports require separate consent, do not notify contacts
+  or trigger an alarm/dispatch, and are deleted after seven days. A four-press
+  power-button shortcut is a target for a native Android companion only if it
+  is supported by Android and the target device; do not assume an app can
+  intercept the system power button.
 
-**Configuration**: `NODE_ENV=production` and `FIRSTMINUTE_PUBLIC_ORIGIN` (required in production; exact HTTPS origin) · `PORT` (8787) · `HOST` (0.0.0.0) · `TRUSTED_PROXIES` (comma-separated proxy IPs permitted to supply `X-Forwarded-For`) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform; Node does not load `.env` automatically. See `.env.example` and [DEPLOYMENT.md](./DEPLOYMENT.md).
+**Android target:** Android 9 (API 28) and later, subject to device-level
+validation. Provide an in-app SOS fallback on every supported device; do not
+make emergency alerting depend on a power-button shortcut.
 
-**AI provider credentials are required for image analysis, on-demand video generation, and natural conversation.** The doctor uses Doc. Jr's offline retriever and deterministic safety checks; optional hosted classification uses `z-ai-web-dev-sdk` and falls back to retrieval if unavailable. For clearly non-medical messages, the same LLM can now hold a conversation using recent chat turns. Medical and emergency instructions remain on the reviewed protocol path. Configure either a `.z-ai-config` JSON file in the project root or home directory, or set both `ZAI_BASE_URL` and `ZAI_API_KEY` in the hosting environment. When environment variables are used and no config file exists, the server writes a mode-restricted config file in its home directory. Existing config files take precedence.
+Setup will request location, microphone, and camera permissions, which the user
+must approve through Android. Those grants are necessary, but do not override
+Android's background-use restrictions: a dashboard alert cannot silently start
+remote capture. Media sharing must remain visible, time-limited, and revocable;
+if Android requires the app to be foregrounded before capture can start,
+preserve the alert and location flow and ask the user to start media sharing in
+the app. Validate behavior on Android 9 and newer versions/devices before
+promising it.
+
+### Start all local servers (PowerShell)
+
+The local demo has four Node servers: the in-memory alert API, agency
+dashboard, SOS user web, and the separate first-aid app. Install dependencies
+once from the project root. If `.env` does not exist, copy `.env.example` to
+`.env`; add optional Google Maps, Gemini, or LiveKit settings there as needed.
+Keep each server running in its own PowerShell terminal, opened at the project
+root (`firstminute - Copy`).
+
+**Prepare the project once:**
+
+```powershell
+if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+npm.cmd install
+```
+
+**Terminal 1 — alert API (in-memory demo):**
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:PORT = '4000'
+$env:ALLOWED_ORIGINS = 'http://localhost:3002'
+$env:DASHBOARD_SERVICE_KEY = 'local-dashboard-key-change-me'
+$env:DEMO_PASSWORD = 'DemoOnlyLocal2026'
+$env:DEMO_TOTP_SECRET = 'JBSWY3DPEHPK3PXP'
+npm.cmd run dev:memory
+```
+
+**Terminal 2 — agency dashboard:**
+
+```powershell
+$env:PORT = '3001'
+$env:ALERT_API_URL = 'http://127.0.0.1:4000'
+$env:DASHBOARD_SERVICE_KEY = 'local-dashboard-key-change-me'
+npm.cmd run dev:dashboard
+```
+
+**Terminal 3 — SOS user web:**
+
+```powershell
+$env:NODE_ENV = 'development'
+$env:PORT = '3002'
+$env:ALERT_API_URL = 'http://localhost:4000'
+$env:DEV_HTTPS_PROXY_PORT = '3443'
+$env:FIRSTMINUTE_APP_URL = 'http://localhost:8787/firstminute.html'
+npm.cmd run dev:user-web
+```
+
+**Terminal 4 — first-aid app:**
+
+```powershell
+$env:PORT = '8787'
+npm.cmd run dev
+```
+
+Open the apps at <http://localhost:3001> (dashboard),
+<http://localhost:3002> (SOS user web), and
+<http://localhost:8787/firstminute.html> (first-aid guidance). The API health
+endpoints are <http://localhost:4000/health>,
+<http://localhost:3001/health>, <http://localhost:3002/health>, and
+<http://localhost:8787/api/health>. `dev:memory`, `dev:dashboard`,
+`dev:user-web`, and the first-aid server load the root `.env`; values already
+set in the terminal take precedence.
+
+The dashboard demo uses the `demo-police` account; password and authenticator
+setup are documented in [LOCAL-RUN.md](./LOCAL-RUN.md). The in-memory API uses
+dummy data only, does not contact emergency services, and loses its state when
+it stops. Use the Neon-backed workflow in [LOCAL-RUN.md](./LOCAL-RUN.md) if
+reports must survive API restarts.
+
+To configure an optional platform superadmin, set
+`PLATFORM_SUPERADMIN_EMAIL`, `PLATFORM_SUPERADMIN_NAME`,
+`PLATFORM_SUPERADMIN_PASSWORD`, and `PLATFORM_SUPERADMIN_TOTP_SECRET` in the
+root `.env` before starting the API. The email is the sign-in ID; passwords
+must be at least 12 characters. See [LOCAL-RUN.md](./LOCAL-RUN.md) for details.
+
+For a physical Android phone, `localhost` points to the phone, not this PC.
+Use the development HTTPS proxy and a certificate trusted by the phone; follow
+[LOCAL-RUN.md](./LOCAL-RUN.md) and [android/README.md](./android/README.md) for
+the phone-specific setup. Do not use the development certificate or proxy in
+production. See also [DEMO.md](./DEMO.md), [DEPLOYMENT.md](./DEPLOYMENT.md),
+[SECURITY-SCOPE.md](./SECURITY-SCOPE.md), and [DB-DEBT.md](./DB-DEBT.md).
+
+Run service tests with `npm run test:workspaces`. Generate shared API types from the OpenAPI contract using `npm run generate --workspace @firstminute/shared`. The alert-api workspace tests use an in-memory PostgreSQL-compatible test database; the standalone local demo can use either `InMemoryRepository` or PostgreSQL. Only the security-report path has been verified against real PostgreSQL so far.
+
+**Configuration**: `NODE_ENV=production` and `FIRSTMINUTE_PUBLIC_ORIGIN` (required in production; exact HTTPS origin) · `PORT` (8787) · `HOST` (0.0.0.0) · `TRUSTED_PROXIES` (comma-separated proxy IPs permitted to supply `X-Forwarded-For`) · `LOG_LEVEL` (info/debug/warn/error) · `LOG_FILE` (optional file path) · `DB_DIR` (data directory, defaults to `server/data`). Set environment variables in your shell or hosting platform. Local server startup also loads `.env`; process environment variables take precedence. See `.env.example` and [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+**Gemini configuration:** Set `GEMINI_API_KEY` on the backend host for Gemini doctor classification, non-medical conversation, and camera image analysis. `GEMINI_MODEL` optionally overrides the default `gemini-flash-lite-latest`. Never put this key in frontend code or logs. Deterministic Doc. Jr retrieval and reviewed emergency guidance continue to work if the key is missing or the provider is unavailable.
+
+The doctor keeps its deterministic life-threat checks, protocol retrieval, and structured response path. General conversation receives only the bounded recent chat history and optional style preferences; conversations and images are not stored by this app. Image analysis sends only the user-triggered still image and returns a conservative visual description for the user to confirm. Requests use the official `@google/genai` SDK, a 30-second timeout, bounded retries, and token-usage logging without prompt content. Existing server rate limits apply.
+
+The configured Gemini model defaults to `gemini-flash-lite-latest`, with `GEMINI_MODEL` available for an explicit replacement. Cleared on-demand videos continue to use the existing separate `z-ai-web-dev-sdk` provider. Configure its `.z-ai-config` file or `ZAI_BASE_URL`/`ZAI_API_KEY` only when enabling that feature.
+
+Implementation references: [Gemini model capabilities](https://ai.google.dev/gemini-api/docs/models), [text generation](https://ai.google.dev/gemini-api/docs/text-generation), [image understanding](https://ai.google.dev/gemini-api/docs/image-understanding), [structured outputs](https://ai.google.dev/gemini-api/docs/structured-output), and the [official JavaScript SDK](https://github.com/googleapis/js-genai).
 
 Optional communication preferences can be saved and forgotten in the Doctor tab. They are stored in the browser's local storage and sent with general chat requests for style only; chat transcripts are not saved as a user profile or used by this app to train a model.
 
 When Doc. Jr cannot match a non-urgent medical question to a local protocol, it can look up short reference snippets through the U.S. National Library of Medicine's MedlinePlus search service. It shows links and background summaries only; web content never becomes first-aid instructions. Life-threatening or escalating cases skip web lookup. This sends the current message (not chat history) to MedlinePlus after removing common question words, email addresses, URLs, phone-like numbers, and simple name phrases. Successful results are cached in memory for 12 hours and external requests are capped below MedlinePlus's 85-requests-per-minute limit. Set `FIRSTMINUTE_REFERENCE_LOOKUP=false` to disable online reference lookup; without a network connection, the assistant abstains rather than guessing.
 
-```json
-{
-  "baseUrl": "https://YOUR_PROVIDER_API/v1",
-  "apiKey": "YOUR_API_KEY"
-}
-```
-
-Replace both placeholders with real provider values; the `baseUrl` must include `/v1`. Keep credentials private; `.z-ai-config` and `.env` are ignored by Git. Without valid credentials and video-generation access, AI doctor, image analysis, and uncached video generation will not work.
+Keep credentials private; `.env` and `.z-ai-config` are ignored by Git. Without a Gemini key, doctor classification falls back to deterministic retrieval, general chat is unavailable, and image analysis returns a service-unavailable response. Uncached video generation separately requires video-provider credentials and access.
 
 ### 3. Static fallback (offline, no AI)
 
@@ -62,6 +190,9 @@ Opening `download/firstminute.html` directly or serving it without the API does 
 ### 4. Run the tests
 
 ```bash
+# AI service, conversation, and vision behavior (provider requests are mocked)
+node --import tsx --test server/test/ai.test.js server/test/conversation.test.js server/test/analyze.test.js
+
 # All tests (unit + integration, spawns its own test server)
 npm test
 # or: node --test server/test/*.test.js
@@ -106,7 +237,7 @@ Copy `.env.example` to `.env` and set AI credentials if using AI features. The t
 | 2 | **Step-by-step guidance** — 12 emergencies, numbered checklist, tap to mark done | ✅ |
 | 3 | **Alternative supplies** — what to use when standard kit is unavailable | ✅ |
 | 4 | **CPR assistant** — audio+visual metronome at 110 bpm, 30:2 cycle, count + timer | ✅ |
-| 5 | **Hospital finder** — 30 Nigerian teaching hospitals/FMCs, geolocation sort, click-to-call + map | ✅ |
+| 5 | **Hospital finder** — 38 Nigerian hospitals, geolocation sort, click-to-call + map | ✅ |
 | 6 | **Incident report** — structured form → shareable text for WhatsApp/SMS/email/copy | ✅ |
 | 7 | **Follow-up reminders** — session-owned, server-backed reminders with browser notifications | ✅ |
 | 8 | **Camera aid** — wound/burn framing overlay, capture to device (stays local) | ✅ |
@@ -119,12 +250,14 @@ Copy `.env.example` to `.env` and set AI credentials if using AI features. The t
 
 **AI Doctor chat** (`POST /api/doctor`): uses the integrated Doc. Jr engine (`server/docjr/`). Its deterministic safety checks and RAG retriever select from ten governed protocol files; the optional LLM classifies non-urgent messages and suggests clarification questions. When deterministic checks recognize a life-threatening signal, the request skips both hosted classification and MedlinePlus lookup and retrieves any matching steps locally. The LLM does not write first-aid instructions. A 100-case synthetic corpus is used for offline evaluation, not model fine-tuning. The endpoint returns the existing `{ reply }` field plus structured `triage` metadata.
 
-All current Doc. Jr protocols are drafts pending clinical review. Draft instructions are visibly marked during development; production (`NODE_ENV=production`) always withholds them, with no override. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used by vision and video features.
+Current Doc. Jr protocol records are marked approved based on the project owner's report that Dr. Olawale Ogunlana approved them on 2026-11-04; reviewer credentials and institution were not provided. Production serves approved records and continues to withhold drafts. When no eligible protocol matches (including stroke and heat stroke, which are not covered by Doc. Jr yet), the doctor does not invent instructions and instead advises emergency escalation where appropriate. Set `FIRSTMINUTE_DOCJR_USE_LLM=false` to use offline deterministic retrieval only; the z-ai SDK remains used only by video generation.
 
-**Camera aid** (`POST /api/analyze` → `POST /api/doctor`): camera preview stays local. Each explicit Analyze tap sends one captured image to the configured GLM-4.6v vision provider. The vision prompt limits output to clearly visible details and explicitly states what cannot be determined; it does not diagnose, assess severity, or recommend treatment. The user must review/correct and confirm the description before sending it to the AI Doctor for protocol-based guidance. No frames are sent continuously. Camera tracks stop when leaving Camera Aid or hiding the page. A missing vision-provider configuration returns a clear service-unavailable message; text-only Doctor guidance remains available offline, but cannot interpret the image.
-A vision request that takes longer than 45 seconds returns a timeout message instead of leaving the camera screen loading indefinitely.
+**Camera aid** (`POST /api/analyze` → `POST /api/doctor`): camera preview stays local. Each explicit Analyze tap sends one captured image to Gemini through the official JavaScript SDK. The vision prompt limits output to clearly visible details and explicitly states what cannot be determined; it does not diagnose, assess severity, or recommend treatment. The user must review/correct and confirm the description before sending it to the AI Doctor for protocol-based guidance. No frames are sent continuously. Camera tracks stop when leaving Camera Aid or hiding the page. Missing/invalid credentials, provider rate limits, and network failures return service errors without exposing provider details.
+A vision request has a 30-second SDK timeout (plus the existing route timeout) and returns a timeout message instead of leaving the camera screen loading indefinitely.
 
 Both run through the backend, which also serves the static frontend and this README.
+
+Streaming is not exposed by the current doctor API: it returns a complete JSON reply with triage metadata, while urgent medical guidance is assembled from deterministic checks and reviewed protocols. Partial streamed output is not appropriate for this atomic safety response. Model tool/function calling is also not enabled; the assistant has no external actions that should bypass the deterministic protocol and privacy controls.
 
 **AI video walkthroughs** are governed by `server/data/media-catalog.js`. Every current item is `NOT_CLEARED`, so videos are hidden from the UI and status, generation, list, and stream requests are blocked by the single backend. Cached files do not bypass the gate. A video can be enabled only after its catalog record has status `CLEARED`, contains the exact file's SHA-256 digest, and records that a reviewer watched that final file, with reviewer name, credentials and review date, an HTTPS source record, and an HTTPS licence record. Regenerated or replaced files no longer match the reviewed digest and are blocked automatically.
 
@@ -132,11 +265,11 @@ After clearance, the curated prompt (`server/data/video-prompts.js`) can generat
 
 ## Backend architecture
 
-The backend in `server/` is a modular Node.js application (zero dependencies beyond the AI SDK and Node built-ins — no Express, no database server). It is organised into clear layers:
+The backend in `server/` is a modular Node.js application with no web framework or database server. It is organised into clear layers:
 
 ```
 firstminute/
-├── package.json            Scripts + the single z-ai-web-dev-sdk dependency
+├── package.json            Scripts + Gemini and video-provider SDK dependencies
 ├── .env.example            Optional env-var template (copy to .env)
 ├── README.md               This file
 ├── server/
@@ -148,10 +281,11 @@ firstminute/
 │   │   ├── logger.js       Structured JSON logger (stdout + optional file)
 │   │   ├── db.js           JSON-file persistence for incidents + reminders (atomic writes)
 │   │   ├── videoStore.js   Video cache, marker files, generation jobs
-│   │   └── zai.js          Singleton wrapper for z-ai-web-dev-sdk (LLM + VLM + video)
+│   │   ├── ai.js           Central Gemini text, structured output, and vision service
+│   │   └── zai.js          Video-generation provider adapter
 │   ├── data/
 │   │   ├── emergencies.js   Emergency catalogue/search metadata and legacy context
-│   │   ├── hospitals.js    30 Nigerian teaching hospitals + state/distance queries
+│   │   ├── hospitals.js    38 Nigerian hospitals + state/distance queries
 │   │   ├── video-prompts.js 12 curated clinical video-generation prompts + captions
 │   │   ├── prompts.js      Doctor system prompt + vision-analyzer base prompt
 │   │   └── db.json         Persistent incidents + reminders (auto-created)
@@ -226,7 +360,7 @@ API request limits are 64 KiB for JSON, 12 MiB decoded for images, and 17 MiB fo
 ### Design notes
 
 - **Zero external dependencies** beyond `z-ai-web-dev-sdk`. The router, logger, persistence, and static file server are all built from Node built-ins — nothing else to install, nothing to break in an upgrade.
-- **Single source of truth for data.** The 12 emergencies and 30 hospitals live in `server/data/` and are served via the API; the frontend carries its own copy for offline fallback, but the backend is authoritative.
+- **Single source of truth for data.** The 12 emergencies and 38 hospitals live in `server/data/` and are served via the API; the frontend carries its own copy for offline fallback, but the backend is authoritative.
 - **Idempotent video generation.** Marker files (`.id.generating`) coordinate generation across the server process and the batch generator, so the status endpoint always reports the true state. Cached MP4s are streamed with HTTP range support for instant seeking.
 - **Safety-first AI prompts.** The doctor system prompt enforces call-112-first for life-threatening cases, forbids recommending invasive procedures, and caps reply length. The vision prompt forbids diagnosis and demands a retake for unclear images.
 - **Path-traversal safe.** Static file serving resolves and checks that the resolved path stays inside the download directory.

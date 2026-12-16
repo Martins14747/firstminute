@@ -104,6 +104,39 @@ test('a signed SOS alert is persisted by alert-api and appears in its tenant das
     assert.equal(alertResponse.status, 201);
     const alert = await alertResponse.json();
 
+    const reportBody = JSON.stringify({
+      consent: true,
+      description: 'A vehicle has been circling the same block for several minutes.',
+      location: {
+        lat: 6.46, lng: 3.41, accuracyMeters: 14.6, state: 'Lagos', lga: 'Ikeja',
+      },
+      idempotencyKey: randomUUID(),
+    });
+    const reportTimestamp = Date.now();
+    const reportNonce = randomUUID();
+    const reportSignature = signDeviceRequest(deviceKeys.privateKey, {
+      method: 'POST',
+      path: '/v1/reports',
+      body: reportBody,
+      timestamp: reportTimestamp,
+      nonce: reportNonce,
+    });
+    const reportResponse = await fetch(`${apiUrl}/v1/reports`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-device-id': deviceId,
+        'x-device-timestamp': String(reportTimestamp),
+        'x-device-nonce': reportNonce,
+        'x-device-signature': reportSignature,
+      },
+      body: reportBody,
+    });
+    assert.equal(reportResponse.status, 201);
+    const submittedReport = await reportResponse.json();
+    assert.equal(submittedReport.routed, true);
+    assert.equal(submittedReport.accuracyMeters, 14.6);
+
     const dashboardResponse = await fetch(`${dashboardUrl}/api/alerts`, {
       headers: { cookie },
     });
@@ -112,6 +145,18 @@ test('a signed SOS alert is persisted by alert-api and appears in its tenant das
     assert.equal(visibleAlerts.length, 1);
     assert.equal(visibleAlerts[0].id, alert.id);
     assert.equal(visibleAlerts[0].type, 'security');
+
+    const reportsResponse = await fetch(`${dashboardUrl}/api/reports`, {
+      headers: { cookie },
+    });
+    assert.equal(reportsResponse.status, 200);
+    const visibleReports = await reportsResponse.json();
+    assert.equal(visibleReports.length, 1);
+    assert.equal(visibleReports[0].description,
+      'A vehicle has been circling the same block for several minutes.');
+    assert.equal(visibleReports[0].lat, 6.46);
+    assert.equal(visibleReports[0].accuracyMeters, 14.6);
+    assert.equal('deviceId' in visibleReports[0], false);
   } finally {
     await Promise.all([
       new Promise((resolve) => dashboard.close(resolve)),

@@ -1,32 +1,21 @@
 import { randomUUID } from 'node:crypto';
-import { Pool as PostgresPool } from 'pg';
 import { newDb } from 'pg-mem';
 import { migrate } from '../src/migrations.js';
 import { PostgresRepository } from '../src/repository.js';
 import { AlertService } from '../src/service.js';
 import { InProcessPubSub } from '../src/pubsub.js';
+import {
+  assertSafeTestDatabaseUrl, createDirectPostgresPool,
+} from '../src/postgres-config.js';
 
 export async function createTestContext(options = {}) {
   const testDatabaseUrl = process.env.ALERT_API_TEST_DATABASE_URL;
   if (testDatabaseUrl) {
-    let url;
-    try {
-      url = new URL(testDatabaseUrl);
-    } catch {
-      throw new Error('ALERT_API_TEST_DATABASE_URL must be a valid PostgreSQL URL');
-    }
-    const databaseName = decodeURIComponent(url.pathname.slice(1));
-    const host = url.hostname.replace(/^\[|\]$/g, '').toLowerCase();
-    if (!['postgres:', 'postgresql:'].includes(url.protocol)
-        || databaseName !== 'firstminute_test'
-        || !['localhost', '127.0.0.1', '::1', 'postgres-test'].includes(host)) {
-      throw new Error('ALERT_API_TEST_DATABASE_URL must target the isolated local firstminute_test database');
-    }
-    const adminPool = new PostgresPool({ connectionString: testDatabaseUrl });
+    const directTestUrl = assertSafeTestDatabaseUrl(testDatabaseUrl);
+    const adminPool = createDirectPostgresPool(directTestUrl);
     const schema = `fm_test_${randomUUID().replaceAll('-', '')}`;
     await adminPool.query(`CREATE SCHEMA "${schema}"`);
-    const pool = new PostgresPool({
-      connectionString: testDatabaseUrl,
+    const pool = createDirectPostgresPool(directTestUrl, {
       options: `-c search_path=${schema}`,
     });
     const endPool = pool.end.bind(pool);
@@ -57,7 +46,13 @@ export async function createTestContext(options = {}) {
       repository,
       pubsub,
       sms,
-      escalationTimeoutMs: options.escalationTimeoutMs || 1000,
+      liveKit: {
+        serverUrl: 'wss://test.livekit.invalid',
+        async createParticipantToken({ role }) {
+          return { serverUrl: this.serverUrl, token: `test-${role}-token` };
+        },
+      },
+      escalationTimeoutMs: options.escalationTimeoutMs || 45_000,
       now: options.now,
     });
     return { database: null, pool, repository, pubsub, sms, service };
@@ -74,7 +69,13 @@ export async function createTestContext(options = {}) {
     repository,
     pubsub,
     sms,
-    escalationTimeoutMs: options.escalationTimeoutMs || 1000,
+    liveKit: {
+      serverUrl: 'wss://test.livekit.invalid',
+      async createParticipantToken({ role }) {
+        return { serverUrl: this.serverUrl, token: `test-${role}-token` };
+      },
+    },
+    escalationTimeoutMs: options.escalationTimeoutMs ?? 45_000,
     now: options.now,
   });
   return { database, pool, repository, pubsub, sms, service };

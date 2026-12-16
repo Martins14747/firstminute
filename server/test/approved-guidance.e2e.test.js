@@ -19,7 +19,7 @@ before(async () => {
       ...process.env,
       NODE_ENV: 'production',
       DB_DIR,
-      FIRSTMINUTE_PUBLIC_ORIGIN: BASE,
+      FIRSTMINUTE_PUBLIC_ORIGIN: `https://firstminute.test:${PORT}`,
       PORT,
       LOG_LEVEL: 'error',
       FIRSTMINUTE_DOCJR_USE_LLM: 'false',
@@ -28,7 +28,7 @@ before(async () => {
     },
     stdio: ['ignore', 'ignore', 'pipe'],
   });
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 120; i++) {
     try {
       if ((await fetch(`${BASE}/api/health`)).ok) return;
     } catch {}

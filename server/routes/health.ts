@@ -6,14 +6,22 @@ import { EMERGENCIES } from '../data/emergencies.js';
 import { HOSPITALS } from '../data/hospitals.js';
 import { readyCount, allVideoIds } from '../lib/videoStore.js';
 import { sendJSON } from '../lib/http.ts';
+import { verifyDatabaseStorage } from '../lib/db.ts';
 import type { HttpRequest, HttpResponse } from '../types/http.ts';
 
 const startedAt = Date.now();
 
 export function healthRoute(_req: HttpRequest, res: HttpResponse): void {
-  sendJSON(res, 200, {
-    status: 'ok',
+  let database: 'ok' | 'unavailable' = 'ok';
+  try {
+    verifyDatabaseStorage();
+  } catch {
+    database = 'unavailable';
+  }
+  sendJSON(res, database === 'ok' ? 200 : 503, {
+    status: database === 'ok' ? 'ok' : 'degraded',
     service: 'firstminute-backend',
+    database,
     time: new Date().toISOString(),
   });
 }

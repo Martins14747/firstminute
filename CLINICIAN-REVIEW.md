@@ -1,18 +1,18 @@
 # Clinician Review Packet
 
-> Review packet generated from the version-controlled Doc. Jr protocols. The packet does not approve or change any protocol. Sign-off fields are intentionally blank.
+> This packet reflects the version-controlled Doc. Jr protocols. The project owner reports that all 10 were approved by Dr. Olawale Ogunlana on 2026-11-04. Reviewer credentials and institution were not provided, and no separate sign-off document is attached.
 
 Protocols included: 10
 
-For each protocol, review the steps against the cited source and local clinical practice. Record changes in the protocol source and complete the publication gate only after the required clinical sign-off.
+The approval status and reviewer details below reflect the project owner's report. Retain the clinician's direct sign-off and verify credentials and institution in the project records.
 
 ## ALLERGY-001 - Severe allergic reactions (anaphylaxis)
 
 - **Category:** severe_allergic_reactions
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Call 112 immediately. State 'anaphylaxis'.
    - Rationale: Anaphylaxis is life-threatening and can recur.
@@ -40,11 +40,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -53,9 +53,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** snake_scorpion_bites_stings
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Move the person away from the snake/scorpion and help them lie down and keep still.
    - Rationale: Stillness slows venom spread.
@@ -86,11 +86,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -99,9 +99,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** severe_bleeding
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Call 112 (or ask someone to) if bleeding is heavy or spurting.
    - Rationale: Severe bleeding can cause fatal shock within minutes.
@@ -132,11 +132,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -145,9 +145,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** burns_scalds
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Move the person away from the source of the burn safely.
    - Rationale: Prevents further injury.
@@ -176,11 +176,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -189,9 +189,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** choking
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Ask 'Are you choking?'. If they cannot speak, cough, or breathe, act immediately.
    - Rationale: Confirms severe airway obstruction.
@@ -223,11 +223,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -236,9 +236,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** cpr_cardiac_arrest
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Shout for help and ask someone to call 112 and find an AED if available.
    - Rationale: Early emergency call and defibrillation save lives.
@@ -274,11 +274,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -287,9 +287,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** fractures_dislocations
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Keep the person still and support the injured limb in the position you found it.
    - Rationale: Movement worsens the injury.
@@ -316,11 +316,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -329,9 +329,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** head_injuries_falls
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Call 112 if the person lost consciousness, is confused, vomiting, or drowsy, or if it was a high-impact fall.
    - Rationale: These are signs of serious brain injury.
@@ -359,11 +359,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -372,9 +372,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** poisoning
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Call 112 immediately, or the nearest poison control centre if available.
    - Rationale: Poisoning can deteriorate quickly.
@@ -403,11 +403,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________
@@ -416,9 +416,9 @@ For each protocol, review the steps against the cited source and local clinical 
 
 - **Category:** seizures
 - **Version:** 0.1.0
-- **Current publication status:** DRAFT
+- **Current publication status:** APPROVED
 
-### Steps for clinical review
+### Protocol steps
 
 1. Stay calm. Time the seizure from when it starts.
    - Rationale: Duration determines urgency.
@@ -450,11 +450,11 @@ For each protocol, review the steps against the cited source and local clinical 
 
 ### Reviewer sign-off
 
-- Reviewer name: ____________________________________
-- Credentials: ______________________________________
-- Institution: _______________________________________
-- Review date (YYYY-MM-DD): _________________________
-- Decision: [ ] Approve  [ ] Changes requested
+- Reviewer name: Dr. Olawale Ogunlana
+- Credentials: Not provided
+- Institution: Not provided
+- Review date (YYYY-MM-DD): 2026-11-04
+- Decision: Approval reported by project owner; supporting sign-off document not attached
 - Comments / required changes:
   ____________________________________________________
   ____________________________________________________

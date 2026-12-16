@@ -25,6 +25,7 @@ const SAFE_META_KEYS = new Set([
   'port', 'pid', 'base', 'method', 'status', 'ms', 'latencyMs',
   'incidents', 'reminders', 'sessions', 'legacyIncidents', 'legacyReminders',
   'reporterFields', 'invalidRecords', 'attempt', 'wait',
+  'feature', 'model', 'requestId', 'inputTokens', 'outputTokens', 'totalTokens', 'errorKind',
 ]);
 
 function safeMeta(meta: LogMeta): Record<string, LogMetaValue> {

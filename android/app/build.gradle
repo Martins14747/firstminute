@@ -1,0 +1,138 @@
+plugins {
+    id "com.android.application"
+}
+
+def firstMinuteUrl = providers.gradleProperty("FIRSTMINUTE_URL")
+    .orElse(providers.environmentVariable("FIRSTMINUTE_URL"))
+def releaseSigning = [
+    storeFile: providers.environmentVariable("RELEASE_STORE_FILE").orNull,
+    storePassword: providers.environmentVariable("RELEASE_STORE_PASSWORD").orNull,
+    keyAlias: providers.environmentVariable("RELEASE_KEY_ALIAS").orNull,
+    keyPassword: providers.environmentVariable("RELEASE_KEY_PASSWORD").orNull,
+]
+
+android {
+    namespace "com.firstminute.sos"
+    compileSdk 35
+    buildFeatures {
+        buildConfig true
+    }
+
+    defaultConfig {
+        applicationId "com.firstminute.app"
+        minSdk 26
+        targetSdk 35
+        versionCode 2
+        versionName "1.0.1"
+    }
+
+    signingConfigs {
+        release {
+            if (releaseSigning.values().every { it }) {
+                storeFile file(releaseSigning.storeFile)
+                storePassword releaseSigning.storePassword
+                keyAlias releaseSigning.keyAlias
+                keyPassword releaseSigning.keyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            resValue "string", "firstminute_url",
+                firstMinuteUrl.getOrElse("https://10.214.222.164:3443/")
+        }
+        release {
+            resValue "string", "firstminute_url", firstMinuteUrl.getOrElse("")
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    if (!taskGraph.allTasks.any { it.name.toLowerCase().contains("release") }) {
+        return
+    }
+
+    def releaseUrl = firstMinuteUrl.orNull
+    def parsedUrl = null
+    try {
+        parsedUrl = releaseUrl ? new URI(releaseUrl) : null
+    } catch (java.net.URISyntaxException error) {
+        throw new GradleException("Release builds require FIRSTMINUTE_URL to be a valid public HTTPS URL", error)
+    }
+    def publicHost = parsedUrl?.host?.toLowerCase(java.util.Locale.ROOT)
+    def isIpAddress = publicHost && (publicHost.contains(":") || (publicHost ==~ /[0-9.]+/))
+    def isLocalHost = publicHost == "localhost" ||
+        publicHost?.endsWith(".localhost") ||
+        publicHost?.endsWith(".local") ||
+        publicHost?.endsWith(".internal")
+    if (!parsedUrl || parsedUrl.scheme != "https" || !publicHost || !publicHost.contains(".") ||
+        isIpAddress || isLocalHost || parsedUrl.rawUserInfo) {
+        throw new GradleException("Release builds require FIRSTMINUTE_URL to be a valid public HTTPS URL")
+    }
+
+    def missingSigningValues = releaseSigning.findAll { key, value -> !value }.keySet()
+    if (missingSigningValues) {
+        throw new GradleException(
+            "Release builds require RELEASE_STORE_FILE, RELEASE_STORE_PASSWORD, RELEASE_KEY_ALIAS, and RELEASE_KEY_PASSWORD"
+        )
+    }
+    def keystore = file(releaseSigning.storeFile).canonicalFile
+    if (!keystore.isFile()) {
+        throw new GradleException("RELEASE_STORE_FILE must point to an existing keystore file")
+    }
+    def repositoryPath = rootProject.projectDir.parentFile.canonicalFile.toPath()
+    if (keystore.toPath().startsWith(repositoryPath)) {
+        throw new GradleException("RELEASE_STORE_FILE must be outside the repository")
+    }
+}
+
+def devCaFile = providers.gradleProperty("DEV_CA_CERT_FILE")
+def generatedDevCaResources = layout.buildDirectory.dir("generated/devCa/res")
+def generatedDebugNetworkResources = layout.buildDirectory.dir("generated/debugNetwork/res")
+android.sourceSets.debug.res.srcDir(generatedDebugNetworkResources)
+def debugNetworkConfig = generatedDebugNetworkResources.map {
+    it.file("xml/network_security_config.xml")
+}
+def generateDebugNetworkConfig = tasks.register("generateDebugNetworkConfig") {
+    inputs.property("includeDevelopmentCa", devCaFile.isPresent())
+    outputs.file(debugNetworkConfig)
+    doLast {
+        def caTrustAnchor = devCaFile.isPresent()
+            ? '<certificates src="system" />\n            <certificates src="@raw/firstminute_dev_ca" />'
+            : '<certificates src="system" />\n            <certificates src="user" />'
+        def configFile = debugNetworkConfig.get().asFile
+        configFile.parentFile.mkdirs()
+        configFile.setText(
+            """<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            ${caTrustAnchor}
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+""",
+            "UTF-8"
+        )
+    }
+}
+def debugResourceTasks = tasks.matching {
+    it.name == "mapDebugSourceSetPaths" ||
+        (it.name.contains("Debug") && it.name.contains("Resource"))
+}
+debugResourceTasks.configureEach {
+    dependsOn(generateDebugNetworkConfig)
+}
+if (devCaFile.isPresent()) {
+    android.sourceSets.debug.res.srcDir(generatedDevCaResources)
+    def copyDevelopmentCa = tasks.register("copyDevelopmentCa", Copy) {
+        from(devCaFile.get())
+        into(generatedDevCaResources.map { it.dir("raw") })
+        rename { "firstminute_dev_ca.cer" }
+    }
+    debugResourceTasks.configureEach {
+        dependsOn(copyDevelopmentCa)
+    }
+}

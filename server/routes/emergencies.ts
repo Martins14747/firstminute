@@ -15,6 +15,7 @@ const PROTOCOL_CATEGORY_BY_EMERGENCY: Record<string, string> = {
   head: 'head_injuries_falls',
   fracture: 'fractures_dislocations',
   poisoning: 'poisoning',
+  allergy: 'severe_allergic_reactions',
   snake: 'snake_scorpion_bites_stings',
   scorpion: 'snake_scorpion_bites_stings',
   choking: 'choking',

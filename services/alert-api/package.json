@@ -4,17 +4,20 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node src/server.js",
+    "dev": "node --import tsx --import ../../server/loadEnv.ts src/server.js",
+    "dev:memory": "node --import tsx --import ../../server/loadEnv.ts src/memory-server.js",
     "start": "node src/server.js",
     "migrate": "node src/migrate-cli.js",
+    "migrate:test": "node src/migrate-cli.js --test",
     "seed:demo": "node src/seed-demo.js",
     "test": "node --test test/*.test.js",
     "test:postgres": "node ../../scripts/require-postgres-test-db.mjs && node --test test/*.test.js"
   },
   "dependencies": {
     "@firstminute/shared": "*",
+    "livekit-server-sdk": "^2.13.3",
     "pg": "^8.16.3",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "pg-mem": "^3.0.5"

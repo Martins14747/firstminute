@@ -37,6 +37,20 @@ test('AI privacy consent is remembered locally and can be cleared', () => {
   assert.equal(loadConsent(storage).hasAccepted(), false);
 });
 
+test('updated voice-input notice requires fresh consent from previous AI users', () => {
+  const values = new Map([['firstminute_ai_privacy_consent_v1', 'accepted']]);
+  const storage = {
+    getItem: (key) => values.get(key) || null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  const consent = loadConsent(storage);
+
+  assert.equal(consent.hasAccepted(), false);
+  assert.equal(consent.accept(), true);
+  assert.equal(consent.hasAccepted(), true);
+});
+
 test('AI privacy consent remains usable for the current page when storage is unavailable', () => {
   const consent = loadConsent({
     getItem() { throw new Error('storage disabled'); },

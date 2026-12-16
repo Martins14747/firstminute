@@ -4,15 +4,16 @@ import {
 
 export function assertAlertApiProductionConfig(env) {
   if (env.NODE_ENV !== 'production') return;
-  const secretNames = ['DASHBOARD_SERVICE_KEY', 'AGENCY_TOKEN_SECRET', 'MEDIA_TOKEN_SECRET'];
+  const secretNames = ['DASHBOARD_SERVICE_KEY', 'AGENCY_TOKEN_SECRET'];
   for (const name of secretNames) {
     assertStrongSecret(name, env[name]);
   }
   if (new Set(secretNames.map((name) => env[name])).size !== secretNames.length) {
     throw new Error('Production alert-api service secrets must be distinct');
   }
-  if (typeof env.DATABASE_URL !== 'string' || !env.DATABASE_URL.trim()) {
-    throw new Error('DATABASE_URL is required in production');
+  const databaseUrl = env.ALERT_API_DATABASE_URL || env.DATABASE_URL;
+  if (typeof databaseUrl !== 'string' || !databaseUrl.trim()) {
+    throw new Error('ALERT_API_DATABASE_URL is required in production');
   }
   const userWebUrl = assertHttpsUrl('USER_WEB_PUBLIC_URL', env.USER_WEB_PUBLIC_URL);
   const allowedOrigins = (env.ALLOWED_ORIGINS || '').split(',').map((origin) => origin.trim());

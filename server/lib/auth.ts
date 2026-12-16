@@ -24,9 +24,12 @@ function cookieValue(req: HttpRequest): string {
   return '';
 }
 
-function setSessionCookie(res: HttpResponse, token: string): void {
+function setSessionCookie(req: HttpRequest, res: HttpResponse, token: string): void {
+  const secure = process.env.NODE_ENV === 'production'
+    || ('encrypted' in req.socket && Boolean(req.socket.encrypted))
+    || config.publicOrigin.startsWith('https://');
   res.setHeader('Set-Cookie',
-    `${COOKIE_NAME}=${token}; HttpOnly; Secure; SameSite=Strict; Path=/; Max-Age=${MAX_AGE_SECONDS}`);
+    `${COOKIE_NAME}=${token}; HttpOnly${secure ? '; Secure' : ''}; SameSite=Strict; Path=/; Max-Age=${MAX_AGE_SECONDS}`);
 }
 
 export function authenticateRequest(req: HttpRequest): Session | null {
@@ -48,7 +51,7 @@ export function createSessionRoute(req: HttpRequest, res: HttpResponse): void {
 
   const token = randomBytes(32).toString('base64url');
   createSession(tokenHash(token));
-  setSessionCookie(res, token);
+  setSessionCookie(req, res, token);
   return sendJSON(res, 201, { status: 'created' });
 }
 

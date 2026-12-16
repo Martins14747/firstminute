@@ -9,12 +9,14 @@ import { z } from 'zod';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DOWNLOAD_DIR = path.resolve(ROOT, '..', 'download');
 const EnvironmentSchema = z.object({
-  PORT: z.string().regex(/^\d+$/).transform(Number).pipe(z.number().int().min(1).max(65535)).default('8787'),
+  PORT: z.coerce.number().int().min(1).max(65535).default(8787),
   HOST: z.string().min(1).default('0.0.0.0'),
   DB_DIR: z.string().default(path.join(ROOT, 'data')),
   TRUSTED_PROXIES: z.string().default(''),
   FIRSTMINUTE_PUBLIC_ORIGIN: z.string().default(''),
-  USER_WEB_URL: z.string().url().default('http://localhost:3002'),
+  USER_WEB_URL: z.string().default(process.env.NODE_ENV === 'production'
+    ? ''
+    : 'http://localhost:3002'),
 });
 const environment = EnvironmentSchema.safeParse(process.env);
 if (!environment.success) {

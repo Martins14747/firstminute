@@ -1,0 +1,29 @@
+
+services:
+  - type: web
+    name: firstminute-web
+    branch: deploy/production-readiness-clean
+    runtime: docker
+    region: frankfurt
+    plan: free
+    numInstances: 1
+    autoDeployTrigger: "off"
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FIRSTMINUTE_PUBLIC_ORIGIN
+        sync: false
+      - key: DB_DIR
+        value: /var/data
+      - key: TRUSTED_PROXIES
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
+      - key: ZAI_BASE_URL
+        sync: false
+      - key: ZAI_API_KEY
+        sync: false

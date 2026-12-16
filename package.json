@@ -25,15 +25,20 @@
     "test:integration": "node --test server/test/integration.test.js",
     "test:workspaces": "npm run test --workspaces --if-present",
     "dev:alert-api": "npm run dev --workspace @firstminute/alert-api",
+    "dev:memory": "npm run dev:memory --workspace @firstminute/alert-api",
     "dev:dashboard": "npm run dev --workspace @firstminute/dashboard",
     "dev:user-web": "npm run dev --workspace @firstminute/user-web",
+    "build:android": "cd android && gradlew.bat assembleDebug",
     "evaluate:classification": "tsx scripts/evaluate-classification.mjs regression",
     "evaluate:heldout": "tsx scripts/evaluate-classification.mjs heldout",
     "evaluate:llm": "tsx scripts/evaluate-classification-llm.mjs"
   },
   "dependencies": {
+    "@google/genai": "^2.32.0",
+    "@neon/config": "^1.14.4",
+    "@neon/env": "^2.1.7",
     "z-ai-web-dev-sdk": "0.0.18",
-    "zod": "^3.25.76"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/node": "^22.15.30",

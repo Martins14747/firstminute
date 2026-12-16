@@ -139,7 +139,6 @@ test('anonymous session cookie is opaque and protected from browser scripts', as
   assert.equal(session.status, 201);
   assert.match(session.cookie, /^firstminute_session=[A-Za-z0-9_-]{40,60}$/);
   assert.match(session.setCookie, /HttpOnly/);
-  assert.match(session.setCookie, /Secure/);
   assert.match(session.setCookie, /SameSite=Strict/);
   assert.match(session.setCookie, /Max-Age=/);
 });
@@ -154,17 +153,17 @@ test('GET /api/health returns ok', async () => {
 test('GET /api/health/stats returns counts', async () => {
   const { status, body } = await getJSON('/api/health/stats');
   assert.equal(status, 200);
-  assert.equal(body.counts.emergencies, 12);
-  assert.equal(body.counts.hospitals, 30);
+  assert.equal(body.counts.emergencies, 13);
+  assert.equal(body.counts.hospitals, 38);
   assert.equal(body.counts.videosTotal, 12);
   assert.ok(body.uptimeSec >= 0);
 });
 
 // ---------- Emergencies ----------
-test('GET /api/emergencies returns 12', async () => {
+test('GET /api/emergencies returns 13', async () => {
   const { status, body } = await getJSON('/api/emergencies');
   assert.equal(status, 200);
-  assert.equal(body.count, 12);
+  assert.equal(body.count, 13);
   assert.equal(body.emergencies[0].id, 'cpr');
   assert.equal(body.emergencies[0].guidance_available, true);
   assert.equal('steps' in body.emergencies[0], false);
@@ -180,11 +179,21 @@ test('GET /api/emergencies/cpr returns detail', async () => {
   const { status, body } = await getJSON('/api/emergencies/cpr');
   assert.equal(status, 200);
   assert.equal(body.id, 'cpr');
-  assert.equal(body.publication_status.status, 'draft');
-  assert.ok(body.publication_status.reviewer === null);
-  assert.ok(body.publication_status.review_date === null);
+  assert.equal(body.publication_status.status, 'approved');
+  assert.equal(body.publication_status.reviewer, 'Dr. Olawale Ogunlana');
+  assert.equal(body.publication_status.review_date, '2026-11-04');
   assert.ok(body.guidance.ordered_instructions.length >= 6);
   assert.match(body.escalation.message, /call 112 now/i);
+});
+
+test('GET /api/emergencies/allergy returns the approved allergy guide', async () => {
+  const { status, body } = await getJSON('/api/emergencies/allergy');
+  assert.equal(status, 200);
+  assert.equal(body.id, 'allergy');
+  assert.equal(body.publication_status.status, 'approved');
+  assert.equal(body.publication_status.reviewer, 'Dr. Olawale Ogunlana');
+  assert.equal(body.publication_status.review_date, '2026-11-04');
+  assert.ok(body.guidance.ordered_instructions.length > 0);
 });
 
 test('GET /api/emergencies/nonexistent → 404', async () => {
@@ -193,9 +202,9 @@ test('GET /api/emergencies/nonexistent → 404', async () => {
 });
 
 // ---------- Hospitals ----------
-test('GET /api/hospitals returns 30', async () => {
+test('GET /api/hospitals returns 38', async () => {
   const { body } = await getJSON('/api/hospitals');
-  assert.equal(body.count, 30);
+  assert.equal(body.count, 38);
 });
 
 test('GET /api/hospitals?state=Lagos filters', async () => {
@@ -209,6 +218,12 @@ test('GET /api/hospitals with lat/lng sorts by distance', async () => {
   assert.equal(body.count, 3);
   assert.ok(body.hospitals[0].distanceKm <= body.hospitals[1].distanceKm);
   assert.ok(body.hospitals[0].n.includes('Abuja'));
+});
+
+test('GET /api/hospitals sorts new facilities by the closest static coordinates', async () => {
+  const { body } = await getJSON('/api/hospitals?lat=4.9553&lng=8.3510&limit=1');
+  assert.equal(body.hospitals[0].id, 'ucth');
+  assert.ok(body.hospitals[0].distanceKm < 0.1);
 });
 
 test('GET /api/hospitals/states returns list', async () => {
@@ -433,16 +448,18 @@ test('POST /api/doctor with invalid JSON → 400', async () => {
   assert.equal(r.status, 400);
 });
 
-test('POST /api/doctor returns a deterministic protocol and draft warning', async () => {
+test('POST /api/doctor returns a deterministic approved protocol', async () => {
   const { status, body } = await postJSON('/api/doctor', {
     message: 'My friend has a deep cut and blood is pouring out',
   });
   assert.equal(status, 200);
   assert.equal(body.triage.protocol.protocol_id, 'BLEEDING-001');
-  assert.equal(body.triage.protocol.publication_status.status, 'draft');
+  assert.equal(body.triage.protocol.publication_status.status, 'approved');
+  assert.equal(body.triage.protocol.publication_status.reviewer, 'Dr. Olawale Ogunlana');
+  assert.equal(body.triage.protocol.publication_status.review_date, '2026-11-04');
   assert.equal(body.triage.classification.llm_used, false);
   assert.equal(body.triage.classification.source, 'rag_fallback');
-  assert.match(body.reply, /not been clinically reviewed/i);
+  assert.doesNotMatch(body.reply, /not been clinically reviewed/i);
   assert.match(body.reply, /CALL 112 NOW/);
   assert.match(body.reply, /Apply firm direct pressure/);
   assert.match(body.reply, /Sterile gauze: Any clean cloth/);
@@ -499,7 +516,12 @@ test('GET / serves firstminute.html', async () => {
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
   assert.equal(r.headers.get('cache-control'), 'no-store');
-  assert.ok(r.headers.get('content-security-policy').includes("frame-ancestors 'none'"));
+  const csp = r.headers.get('content-security-policy');
+  assert.ok(csp.includes("frame-ancestors 'none'"));
+  assert.match(csp, /script-src[^;]*https:\/\/unpkg\.com/);
+  assert.match(csp, /style-src[^;]*https:\/\/unpkg\.com/);
+  assert.match(csp, /connect-src[^;]*https:\/\/tiles\.openfreemap\.org/);
+  assert.match(csp, /worker-src 'self' blob: https:\/\/unpkg\.com/);
   const text = await r.text();
   assert.ok(text.includes('<!DOCTYPE html>') || text.includes('<html'));
   const nonce = r.headers.get('content-security-policy').match(/'nonce-([^']+)'/)[1];

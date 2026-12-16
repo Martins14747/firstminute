@@ -1,5 +1,5 @@
 (function installFirstMinutePrivacyConsent(global) {
-  const key = 'firstminute_ai_privacy_consent_v1';
+  const key = 'firstminute_ai_privacy_consent_v2';
   let acceptedForPage = false;
 
   global.FirstMinutePrivacyConsent = {

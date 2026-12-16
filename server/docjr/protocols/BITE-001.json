@@ -135,16 +135,16 @@
     }
   ],
   "reviewer": {
-    "name": "TBD",
-    "qualification": "TBD",
-    "institution": "TBD",
-    "review_date": "TBD"
+    "name": "Dr. Olawale Ogunlana",
+    "qualification": "Not provided",
+    "institution": "Not provided",
+    "review_date": "2026-11-04"
   },
   "version": "0.1.0",
-  "last_review_date": "TBD",
+  "last_review_date": "2026-11-04",
   "publication_status": {
-    "status": "draft",
-    "reviewer": null,
-    "review_date": null
+    "status": "approved",
+    "reviewer": "Dr. Olawale Ogunlana",
+    "review_date": "2026-11-04"
   }
 }

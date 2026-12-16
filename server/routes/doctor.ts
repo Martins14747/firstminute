@@ -7,6 +7,7 @@ import { readJSON, sendJSON } from '../lib/http.ts';
 import { getEmergency } from '../data/emergencies.js';
 import { config, includeDraftProtocols } from '../config.ts';
 import { logger } from '../lib/logger.ts';
+import { getAIErrorKind } from '../lib/ai.js';
 import { DocJr } from '../docjr/src/orchestrator.ts';
 import type { HttpRequest, HttpResponse } from '../types/http.ts';
 
@@ -94,6 +95,23 @@ export function shouldUseGeneralChat(
     && !result.protocol
     && !result.safety.must_escalate
     && !context;
+}
+
+export function isClearlyGeneralConversation(
+  message: string,
+  history: Array<{ role: 'user' | 'assistant'; content: string }> = [],
+  context = '',
+): boolean {
+  if (context.trim()) return false;
+
+  const text = `${history.map((turn) => turn.content).join('\n')}\n${message}`.trim();
+  if (!text) return false;
+
+  const emergencyOrMedical = /\b(?:emergency|ambulance|bleeding|bleed|blood|wound|burn|chok(?:e|ing)|unconscious|unresponsive|breathing|seizure|convuls|poison|snake|scorpion|fracture|broken|chest pain|heart attack|stroke|allerg|anaphyl|swollen|vomit|dizz|faint|collapse|collapsed|injur(?:y|ed)|pain|symptom|medicine|medication|drug|tablet|pill|dosage|doctor|hospital|clinic|fever|cough|pregnan|headache)\b/i;
+  if (emergencyOrMedical.test(text)) return false;
+
+  return /^(?:hi|hello|hey|good (?:morning|afternoon|evening)|how are you|what(?:'s| is) your name|who are you|what can you do|tell me (?:a |about )?(?:joke|fact|story)|weather|what(?:'s| is) the weather|how (?:is|are) the weather|thanks?|thank you|bye|goodbye|what time is it|what day is it|capital of|quiz me|teach me|explain|what does|how does|what is|who is|why is|where is)\b/i
+    .test(message.trim());
 }
 
 function formatReply(result: Awaited<ReturnType<DocJr['process']>>, draftAllowed: boolean): string {
@@ -206,6 +224,35 @@ export async function doctorRoute(req: HttpRequest, res: HttpResponse): Promise<
   const preferences = String(data.preferences || '').trim().slice(0, 180);
 
   try {
+    if (isClearlyGeneralConversation(message, conversationHistory, contextText)) {
+      const reply = await converse(message, {
+        history: conversationHistory,
+        preferences,
+      });
+      logger.info('general conversation request completed');
+      return sendJSON(res, 200, {
+        reply,
+        triage: {
+          request_id: null,
+          classification: {
+            category: 'unclear',
+            confidence: 1,
+            source: 'local_general_chat',
+            unsupported_category: null,
+            llm_used: true,
+          },
+          safety: {
+            life_threatening_signals: [],
+            must_escalate: false,
+            escalation_reason: null,
+            escalation_message: null,
+            flags: [],
+          },
+          reference_search: null,
+          protocol: null,
+        },
+      });
+    }
     const result = await docjr.process(userText, { referenceQuery: message });
     const referenceSearch = referenceSearchResult(result.reference_search);
     const reply = shouldUseGeneralChat(result, contextText)
@@ -216,6 +263,11 @@ export async function doctorRoute(req: HttpRequest, res: HttpResponse): Promise<
       : formatReply(result, docjr.includeDraft);
     if (referenceSearch?.status === 'unavailable') {
       logger.warn('trusted reference lookup unavailable');
+    }
+    if (!result.classification.llm_used && result.classification.llm_errors.length) {
+      logger.warn('doctor classification used deterministic fallback', {
+        errorKind: result.classification.llm_errors[0],
+      });
     }
     logger.info('doctor request completed', { latencyMs: result.latency_ms });
     return sendJSON(res, 200, {
@@ -242,8 +294,13 @@ export async function doctorRoute(req: HttpRequest, res: HttpResponse): Promise<
         } : null,
       },
     });
-  } catch {
-    logger.error('doctor request failed');
-    return sendJSON(res, 500, { error: 'AI request failed' });
+  } catch (error) {
+    const errorKind = getAIErrorKind(error);
+    logger.error('doctor request failed', { errorKind });
+    const status = errorKind === 'configuration' || errorKind === 'credentials'
+      || errorKind === 'rate_limit' || errorKind === 'network' || errorKind === 'unavailable'
+      ? 503 : errorKind === 'timeout' ? 504 : 502;
+    if (errorKind === 'rate_limit') res.setHeader('Retry-After', '30');
+    return sendJSON(res, status, { error: 'AI request is temporarily unavailable' });
   }
 }

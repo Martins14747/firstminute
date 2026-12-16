@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createTestContext } from './helpers.js';
 import {
   assertSafeTestDatabaseUrl, getAlertApiDirectDatabaseUrl,
-  getPostgresSslOptions, normalizeDirectPostgresUrl, normalizePostgresUrl,
+  getPostgresSslOptions, normalizeDirectPostgresUrl, normalizePostgresPoolUrl, normalizePostgresUrl,
 } from '../src/postgres-config.js';
 
 test('real PostgreSQL test mode refuses malformed, non-test, and remote URLs without opt-in', async () => {
@@ -81,4 +81,10 @@ test('Render staging can opt into encrypted TLS without validating its self-sign
   assert.deepEqual(getPostgresSslOptions({ ALERT_API_DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' }), {
     rejectUnauthorized: false,
   });
+  const stagingUrl = normalizePostgresPoolUrl(
+    'postgres://app:secret@db.example/neondb',
+    { ALERT_API_DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' },
+  );
+  assert.equal(new URL(stagingUrl).searchParams.has('sslmode'), false);
+  assert.equal(new URL(normalizePostgresPoolUrl('postgres://app:secret@db.example/neondb')).searchParams.get('sslmode'), 'require');
 });

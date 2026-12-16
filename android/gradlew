@@ -1,13 +1,29 @@
 #!/bin/sh
-# Use the checked-in wrapper when present; otherwise use the CI-installed Gradle.
+# Lightweight Gradle bootstrap for CI providers when the wrapper JAR is unavailable.
 set -eu
-APP_HOME=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-if [ -f "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" ]; then
-    if [ -n "${JAVA_HOME:-}" ]; then JAVACMD="$JAVA_HOME/bin/java"; else JAVACMD=java; fi
-    exec "$JAVACMD" -Dorg.gradle.appname=gradlew -classpath "$APP_HOME/gradle/wrapper/gradle-wrapper.jar" org.gradle.wrapper.GradleWrapperMain "$@"
+
+GRADLE_VERSION="8.12.1"
+GRADLE_USER_HOME="${GRADLE_USER_HOME:-$HOME/.gradle}"
+CACHE_ROOT="$GRADLE_USER_HOME/wrapper/dists/gradle-$GRADLE_VERSION-bin/firstminute"
+GRADLE_HOME="$CACHE_ROOT/gradle-$GRADLE_VERSION"
+GRADLE_ZIP="$CACHE_ROOT/gradle-$GRADLE_VERSION-bin.zip"
+
+if [ ! -x "$GRADLE_HOME/bin/gradle" ]; then
+    mkdir -p "$CACHE_ROOT"
+    if [ ! -f "$GRADLE_ZIP" ]; then
+        if ! command -v curl >/dev/null 2>&1; then
+            echo "curl is required to download Gradle $GRADLE_VERSION." >&2
+            exit 1
+        fi
+        curl --fail --location --retry 3 --retry-delay 2 \
+            "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip" \
+            --output "$GRADLE_ZIP"
+    fi
+    if ! command -v unzip >/dev/null 2>&1; then
+        echo "unzip is required to install Gradle $GRADLE_VERSION." >&2
+        exit 1
+    fi
+    unzip -q -o "$GRADLE_ZIP" -d "$CACHE_ROOT"
 fi
-if command -v gradle >/dev/null 2>&1; then
-    exec gradle "$@"
-fi
-echo "Gradle wrapper JAR is missing and no system Gradle installation was found." >&2
-exit 1
+
+exec "$GRADLE_HOME/bin/gradle" "$@"

@@ -11,6 +11,11 @@ on:
       - "android/**"
       - ".github/workflows/android-debug-apk.yml"
   workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Git branch containing the Android app source
+        required: true
+        default: deploy/dashboard-staging
 
 permissions:
   contents: read
@@ -23,7 +28,7 @@ jobs:
       - name: Check out deployed SOS app source
         uses: actions/checkout@v4
         with:
-          ref: deploy/dashboard-staging
+          ref: ${{ inputs.source_ref || 'deploy/dashboard-staging' }}
 
       - name: Set up Java
         uses: actions/setup-java@v4

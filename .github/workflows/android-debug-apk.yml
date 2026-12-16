@@ -6,6 +6,10 @@ on:
       - main
     paths:
       - ".github/workflows/android-debug-apk.yml"
+  pull_request:
+    paths:
+      - "android/**"
+      - ".github/workflows/android-debug-apk.yml"
   workflow_dispatch:
 
 permissions:

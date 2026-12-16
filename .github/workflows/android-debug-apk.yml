@@ -21,6 +21,16 @@ permissions:
   contents: read
 
 jobs:
+  runner-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm GitHub hosted runner allocation
+        run: |
+          echo "RUNNER_ALLOCATION_OK"
+          uname -a
+          java -version
+
   build-debug-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

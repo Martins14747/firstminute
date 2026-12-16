@@ -6,6 +6,43 @@ import { signDeviceRequest } from '../src/device-auth.js';
 import { issueAgencyToken } from '../src/agency-auth.js';
 import { createTestContext, seedTestAgency } from './helpers.js';
 
+test('staging mode blocks SOS creation, dispatch actions, and media routes', async () => {
+  const context = await createTestContext();
+  const { server } = createAlertApi({
+    pool: context.pool,
+    service: context.service,
+    repository: context.repository,
+    env: { SOS_DISPATCH_ENABLED: 'false' },
+    logger: () => {},
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const health = await fetch(`${base}/health`);
+    assert.equal(health.status, 200);
+    for (const [method, path] of [
+      ['POST', '/v1/alerts'],
+      ['POST', '/v1/agency/alerts/test-alert/accept'],
+      ['POST', '/v1/agency/alerts/test-alert/close'],
+      ['GET', '/v1/agency/alerts/test-alert/media-request'],
+      ['POST', '/v1/agency/alerts/test-alert/media-session'],
+    ]) {
+      const response = await fetch(`${base}${path}`, {
+        method,
+        headers: { 'content-type': 'application/json' },
+        body: method === 'POST' ? '{}' : undefined,
+      });
+      assert.equal(response.status, 503, `${method} ${path}`);
+      assert.deepEqual(await response.json(), { error: 'sos_dispatch_disabled' });
+    }
+  } finally {
+    await new Promise((resolve, reject) => {
+      server.close((error) => error ? reject(error) : resolve());
+    });
+    await context.pool.end();
+  }
+});
+
 test('agency audit endpoint is restricted to supervisors and administrators', async () => {
   const context = await createTestContext();
   await seedTestAgency(context.repository);

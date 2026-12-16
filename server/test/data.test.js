@@ -60,6 +60,7 @@ test('hospitals: 38 hospitals with coordinates and contact fields', () => {
     assert.ok(getHospital(id), `includes added facility ${id}`);
   }
   assert.ok(HOSPITALS.filter((hospital) => hospital.p === '').length >= 8, 'added facilities do not invent phone numbers');
+  assert.ok(HOSPITALS.every((hospital) => hospital.phone_verified !== true), 'illustrative phone numbers are never treated as verified');
 });
 
 test('hospitals: listHospitals sorts by distance', () => {

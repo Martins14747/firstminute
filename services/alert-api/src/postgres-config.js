@@ -26,9 +26,16 @@ export function normalizeDirectPostgresUrl(connectionString) {
   return url.toString();
 }
 
+export function getPostgresSslOptions(env = process.env) {
+  return env.ALERT_API_DATABASE_SSL_REJECT_UNAUTHORIZED === 'false'
+    ? { rejectUnauthorized: false }
+    : undefined;
+}
+
 export function createPostgresPool(connectionString, options = {}) {
   return new Pool({
     connectionString: normalizePostgresUrl(connectionString),
+    ...(getPostgresSslOptions() ? { ssl: getPostgresSslOptions() } : {}),
     ...options,
   });
 }
@@ -36,6 +43,7 @@ export function createPostgresPool(connectionString, options = {}) {
 export function createDirectPostgresPool(connectionString, options = {}) {
   return new Pool({
     connectionString: normalizeDirectPostgresUrl(connectionString),
+    ...(getPostgresSslOptions() ? { ssl: getPostgresSslOptions() } : {}),
     ...options,
   });
 }

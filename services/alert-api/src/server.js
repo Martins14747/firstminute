@@ -16,6 +16,7 @@ import { verifyAgencyToken, verifyPlatformToken, roleAllows } from './agency-aut
 import { verifyDeviceRequest } from './device-auth.js';
 import { assertAlertApiProductionConfig } from './production-config.js';
 import { bootstrapPlatformSuperadmin } from './platform-admin-bootstrap.js';
+import { seedStagingAgencies } from './staging-seed.js';
 
 const JSON_HEADERS = { 'content-type': 'application/json; charset=utf-8' };
 
@@ -554,6 +555,12 @@ async function start() {
   const pool = createPostgresPool(getAlertApiDatabaseUrl());
   try {
     const repository = new PostgresRepository(pool);
+    if (process.env.STAGING_AGENCY_DIRECTORY === 'true') {
+      if (process.env.SOS_DISPATCH_ENABLED !== 'false') {
+        throw new Error('Staging agency directory requires SOS_DISPATCH_ENABLED=false');
+      }
+      await seedStagingAgencies(repository);
+    }
     await bootstrapPlatformSuperadmin(repository, process.env);
     const { server, service } = createAlertApi({ pool, repository });
     const retentionMs = Number(process.env.ALERT_RETENTION_MS || 24 * 60 * 60_000);

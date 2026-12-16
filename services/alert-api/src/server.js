@@ -565,12 +565,12 @@ async function start() {
       setInterval(() => service.escalateOverdue().catch(() => {
         process.stderr.write(`${JSON.stringify({ event: 'escalation_worker_failed' })}\n`);
       }), 1000),
+      setInterval(() => service.flagOverdueAlerts().catch(() => {
+        process.stderr.write(`${JSON.stringify({ event: 'supervisor_flag_worker_failed' })}\n`);
+      }), 60_000),
       ]),
       setInterval(() => service.pruneExpiredData(retentionMs).catch(() => {
         process.stderr.write(`${JSON.stringify({ event: 'retention_worker_failed' })}\n`);
-      }), 60_000),
-      setInterval(() => service.flagOverdueAlerts().catch(() => {
-        process.stderr.write(`${JSON.stringify({ event: 'supervisor_flag_worker_failed' })}\n`);
       }), 60_000),
     ];
     workers.forEach((worker) => worker.unref());

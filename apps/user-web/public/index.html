@@ -51,11 +51,10 @@
       <p id="setup-status" class="status" role="status"></p>
     </section>
     <section id="sos-panel" class="panel hidden">
-      <h2>Distress alert</h2>
-      <p>Tap the SOS button 3 times within 6 seconds to request an alert. Your current location and saved emergency contacts will be shared with the alert service and routed agency. If someone is in immediate danger, call 112 now.</p>
-      <button id="sos" class="sos" type="button" aria-label="SOS trigger">SOS</button>
-      <p id="tap-count" class="counter" aria-live="polite">Taps: 0 / 3</p>
-      <p>Keep FirstMinute open and allow location access for the alert to include your current location.</p>
+      <h2>Power-button distress alert</h2>
+      <p>Press the device power button three times rapidly. The app will use the device's current location and send the emergency alert to the routed agency and saved emergency contacts.</p>
+      <p>For alerts and location updates while you use other apps, enable background location and allow FirstMinute to run without battery optimization. The SOS monitor notification also has a Send SOS action. Android cannot keep the app running after you force-stop it; open FirstMinute again to resume monitoring.</p>
+      <button id="background-settings" class="secondary" type="button">Enable background reliability</button>
       <p id="alert-status" role="status"></p>
       <section id="media-consent" class="media-consent hidden" aria-live="assertive">
         <h3>Live camera and microphone requested</h3>

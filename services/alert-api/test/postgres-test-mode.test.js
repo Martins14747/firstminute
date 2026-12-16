@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createTestContext } from './helpers.js';
 import {
   assertSafeTestDatabaseUrl, getAlertApiDirectDatabaseUrl,
-  normalizeDirectPostgresUrl, normalizePostgresUrl,
+  getPostgresSslOptions, normalizeDirectPostgresUrl, normalizePostgresUrl,
 } from '../src/postgres-config.js';
 
 test('real PostgreSQL test mode refuses malformed, non-test, and remote URLs without opt-in', async () => {
@@ -74,4 +74,11 @@ test('migration URL selection prefers the direct Neon endpoint over the applicat
     })).hostname,
     'ep-example.region.aws.neon.tech',
   );
+});
+
+test('Render staging can opt into encrypted TLS without validating its self-signed database certificate', () => {
+  assert.deepEqual(getPostgresSslOptions({}), undefined);
+  assert.deepEqual(getPostgresSslOptions({ ALERT_API_DATABASE_SSL_REJECT_UNAUTHORIZED: 'false' }), {
+    rejectUnauthorized: false,
+  });
 });

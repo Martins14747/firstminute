@@ -1,0 +1,69 @@
+services:
+  - type: web
+    name: firstminute-alert-api-staging
+    branch: deploy/dashboard-staging
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci
+    startCommand: npm run start --workspace @firstminute/alert-api
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALERT_API_DATABASE_URL
+        fromDatabase:
+          name: firstminute-dashboard-staging-db
+          property: connectionString
+      - key: ALERT_API_DATABASE_URL_UNPOOLED
+        fromDatabase:
+          name: firstminute-dashboard-staging-db
+          property: connectionString
+      - key: DASHBOARD_SERVICE_KEY
+        generateValue: true
+      - key: AGENCY_TOKEN_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://firstminute-user-web-staging.onrender.com
+      - key: USER_WEB_PUBLIC_URL
+        value: https://firstminute-user-web-staging.onrender.com
+      - key: SOS_DISPATCH_ENABLED
+        value: "false"
+      - key: STAGING_AGENCY_DIRECTORY
+        value: "true"
+      - key: PLATFORM_SUPERADMIN_USERNAME
+        value: firstminute-admin
+      - key: PLATFORM_SUPERADMIN_PASSWORD
+        sync: false
+      - key: PLATFORM_SUPERADMIN_TOTP_SECRET
+        sync: false
+
+  - type: web
+    name: firstminute-agency-dashboard-staging
+    branch: deploy/dashboard-staging
+    runtime: node
+    region: frankfurt
+    plan: free
+    autoDeployTrigger: off
+    buildCommand: npm ci
+    startCommand: npm run start --workspace @firstminute/dashboard
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ALERT_API_URL
+        value: https://firstminute-alert-api-staging.onrender.com
+      - key: DASHBOARD_SERVICE_KEY
+        fromService:
+          type: web
+          name: firstminute-alert-api-staging
+          envVarKey: DASHBOARD_SERVICE_KEY
+      - key: DASHBOARD_SESSION_SECRET
+        generateValue: true
+      - key: DASHBOARD_PUBLIC_URL
+        value: https://firstminute-agency-dashboard-staging.onrender.com
+      - key: USER_WEB_PUBLIC_URL
+        value: https://firstminute-user-web-staging.onrender.com
+      - key: DASHBOARD_ALLOWED_ORIGINS
+        value: https://firstminute-agency-dashboard-staging.onrender.com

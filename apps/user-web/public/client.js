@@ -560,30 +560,6 @@ async function createAlert() {
 
 }
 
-const sosButton = document.querySelector('#sos');
-const tapCountElement = document.querySelector('#tap-count');
-let sosTapCount = 0;
-let sosTapTimer;
-
-sosButton.addEventListener('click', () => {
-  if (triggering) return;
-  if (sosTapCount === 0) {
-    sosTapTimer = setTimeout(() => {
-      sosTapCount = 0;
-      tapCountElement.textContent = 'Taps: 0 / 3';
-      alertStatus.textContent = 'No alert sent. Tap SOS 3 times within 6 seconds.';
-    }, 6000);
-  }
-  sosTapCount += 1;
-  tapCountElement.textContent = `Taps: ${sosTapCount} / 3`;
-  if (sosTapCount === 3) {
-    clearTimeout(sosTapTimer);
-    sosTapCount = 0;
-    tapCountElement.textContent = 'Trigger accepted';
-    void createAlert();
-  }
-});
-
 
 window.FirstMinuteHardware = Object.freeze({
   openMediaRequest: (alertId, requestId, decision) => {

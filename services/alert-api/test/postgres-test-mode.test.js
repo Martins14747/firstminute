@@ -13,7 +13,7 @@ test('real PostgreSQL test mode refuses malformed, non-test, and remote URLs wit
     /identify a test database or branch/,
   );
   assert.throws(
-    () => assertSafeTestDatabaseUrl('postgres://test:test@db.example/firstminute_test'),
+    () => assertSafeTestDatabaseUrl('postgres://test:test@db.example/firstminute_test', {}),
     /ALERT_API_TEST_ALLOW_REMOTE=true/,
   );
   assert.throws(

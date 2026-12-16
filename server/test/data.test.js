@@ -70,8 +70,8 @@ test('hospital finder UI does not embed unverified phone numbers or render their
   const end = html.indexOf('];', start);
   assert.ok(start >= 0 && end > start, 'hospital directory data exists');
   const directory = html.slice(start, end);
-  assert.doesNotMatch(directory, /p:\\s*['\"]\\+234/);
-  assert.match(html, /h\\.phone_verified === true && phone/);
+  assert.doesNotMatch(directory, /p:\s*['"]\+234/);
+  assert.match(html, /h\.phone_verified === true && phone/);
 });
 
 test('hospitals: public lookup omits unverified phone numbers', () => {

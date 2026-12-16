@@ -1508,44 +1508,44 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,
 let EMERGENCIES = [];
 
 const HOSPITALS = [
-  {n:'National Hospital Abuja', s:'FCT', t:'112', p:'+2348036141111', lat:9.0764, lng:7.4838},
-  {n:'University of Abuja Teaching Hospital', s:'FCT', t:'112', p:'+2348036140000', lat:8.0935, lng:7.0876},
-  {n:'University of Nigeria Teaching Hospital (UNTH)', s:'Enugu', t:'112', p:'+2348033141111', lat:6.4321, lng:7.4298},
-  {n:'Lagos University Teaching Hospital (LUTH)', s:'Lagos', t:'767', p:'+2348023000421', lat:6.5146, lng:3.3739},
-  {n:'Lagos State University Teaching Hospital (LASUTH)', s:'Lagos', t:'767', p:'+2348023000490', lat:6.6139, lng:3.3570},
-  {n:'Mainland General Hospital, Yaba', s:'Lagos', t:'767', p:'+2348023000123', lat:6.5086, lng:3.3745},
-  {n:'Federal Medical Centre, Ebute Metta', s:'Lagos', t:'767', p:'+2348023000234', lat:6.4674, lng:3.3779},
-  {n:'University College Hospital (UCH), Ibadan', s:'Oyo', t:'112', p:'+2348033140000', lat:7.4281, lng:3.9086},
-  {n:'Obafemi Awolowo University Teaching Hospital', s:'Osun', t:'112', p:'+2348033142222', lat:7.5210, lng:4.5275},
-  {n:'University of Benin Teaching Hospital (UBTH)', s:'Edo', t:'112', p:'+2348033143333', lat:6.4157, lng:5.6124},
-  {n:'Federal Medical Centre, Asaba', s:'Delta', t:'112', p:'+2348033144444', lat:6.2052, lng:6.6950},
-  {n:'Nnamdi Azikiwe University Teaching Hospital (NAUTH)', s:'Anambra', t:'112', p:'+2348033145555', lat:6.1432, lng:6.7908},
-  {n:'University of Port Harcourt Teaching Hospital (UPTH)', s:'Rivers', t:'112', p:'+2348033146666', lat:5.0244, lng:7.0376},
-  {n:'Federal Medical Centre, Owerri', s:'Imo', t:'112', p:'+2348033147777', lat:5.4893, lng:7.0287},
-  {n:'Ahmadu Bello University Teaching Hospital (ABUTH)', s:'Kaduna', t:'112', p:'+2348033148888', lat:10.5908, lng:7.4390},
-  {n:'Barau Dikko Teaching Hospital, Kaduna', s:'Kaduna', t:'112', p:'+2348033149999', lat:10.5222, lng:7.4385},
-  {n:'Aminu Kano Teaching Hospital (AKTH)', s:'Kano', t:'112', p:'+2348033141000', lat:12.0475, lng:8.5186},
-  {n:'Federal Medical Centre, Kano', s:'Kano', t:'112', p:'+2348033141100', lat:12.0022, lng:8.5920},
-  {n:'Usmanu Danfodiyo University Teaching Hospital (UDUTH)', s:'Sokoto', t:'112', p:'+2348033141200', lat:13.0622, lng:5.2339},
-  {n:'Federal Medical Centre, Birnin Kebbi', s:'Kebbi', t:'112', p:'+2348033141300', lat:12.4539, lng:4.1976},
-  {n:'University of Maiduguri Teaching Hospital (UMTH)', s:'Borno', t:'112', p:'+2348033141400', lat:11.7928, lng:13.1395},
-  {n:'Federal Medical Centre, Yola', s:'Adamawa', t:'112', p:'+2348033141500', lat:9.2035, lng:12.4954},
-  {n:'Federal Medical Centre, Gombe', s:'Gombe', t:'112', p:'+2348033141600', lat:10.2900, lng:11.1670},
-  {n:'Jos University Teaching Hospital (JUTH)', s:'Plateau', t:'112', p:'+2348033141700', lat:9.8965, lng:8.8583},
-  {n:'Federal Medical Centre, Makurdi', s:'Benue', t:'112', p:'+2348033141800', lat:7.7322, lng:8.5390},
-  {n:'Federal Medical Centre, Lokoja', s:'Kogi', t:'112', p:'+2348033141900', lat:7.8024, lng:6.7430},
-  {n:'University of Ilorin Teaching Hospital (UITH)', s:'Kwara', t:'112', p:'+2348033142000', lat:8.4846, lng:4.5428},
-  {n:'Federal Medical Centre, Abeokuta', s:'Ogun', t:'112', p:'+2348033142100', lat:7.1610, lng:3.3425},
-  {n:'Federal Medical Centre, Owo', s:'Ondo', t:'112', p:'+2348033142200', lat:7.1960, lng:5.5915},
-  {n:'Ekiti State University Teaching Hospital', s:'Ekiti', t:'112', p:'+2348033142300', lat:7.7187, lng:5.2564},
-  {n:'Abubakar Tafawa Balewa University Teaching Hospital', s:'Bauchi', t:'', p:'', lat:10.3229189, lng:9.8313783},
-  {n:'Federal Teaching Hospital Abakaliki', s:'Ebonyi', t:'', p:'', lat:6.3210323, lng:8.0921466},
-  {n:'Benue State University Teaching Hospital', s:'Benue', t:'', p:'', lat:7.7261943, lng:8.5689914},
-  {n:'University of Calabar Teaching Hospital', s:'Cross River', t:'', p:'', lat:4.9553076, lng:8.3509878},
-  {n:'LAUTECH Teaching Hospital, Osogbo', s:'Osun', t:'', p:'', lat:7.7786176, lng:4.5514733},
-  {n:'Bowen University Teaching Hospital, Ogbomoso', s:'Oyo', t:'', p:'', lat:8.1359786, lng:4.2328378},
-  {n:'Modibbo Adama University Teaching Hospital', s:'Adamawa', t:'', p:'', lat:9.1945102, lng:12.4914788},
-  {n:'Federal Medical Centre, Umuahia', s:'Abia', t:'', p:'', lat:5.5193824, lng:7.4961292}
+  {n:'National Hospital Abuja', s:'FCT', t:'112', p: '', lat:9.0764, lng:7.4838},
+  {n:'University of Abuja Teaching Hospital', s:'FCT', t:'112', p: '', lat:8.0935, lng:7.0876},
+  {n:'University of Nigeria Teaching Hospital (UNTH)', s:'Enugu', t:'112', p: '', lat:6.4321, lng:7.4298},
+  {n:'Lagos University Teaching Hospital (LUTH)', s:'Lagos', t:'767', p: '', lat:6.5146, lng:3.3739},
+  {n:'Lagos State University Teaching Hospital (LASUTH)', s:'Lagos', t:'767', p: '', lat:6.6139, lng:3.3570},
+  {n:'Mainland General Hospital, Yaba', s:'Lagos', t:'767', p: '', lat:6.5086, lng:3.3745},
+  {n:'Federal Medical Centre, Ebute Metta', s:'Lagos', t:'767', p: '', lat:6.4674, lng:3.3779},
+  {n:'University College Hospital (UCH), Ibadan', s:'Oyo', t:'112', p: '', lat:7.4281, lng:3.9086},
+  {n:'Obafemi Awolowo University Teaching Hospital', s:'Osun', t:'112', p: '', lat:7.5210, lng:4.5275},
+  {n:'University of Benin Teaching Hospital (UBTH)', s:'Edo', t:'112', p: '', lat:6.4157, lng:5.6124},
+  {n:'Federal Medical Centre, Asaba', s:'Delta', t:'112', p: '', lat:6.2052, lng:6.6950},
+  {n:'Nnamdi Azikiwe University Teaching Hospital (NAUTH)', s:'Anambra', t:'112', p: '', lat:6.1432, lng:6.7908},
+  {n:'University of Port Harcourt Teaching Hospital (UPTH)', s:'Rivers', t:'112', p: '', lat:5.0244, lng:7.0376},
+  {n:'Federal Medical Centre, Owerri', s:'Imo', t:'112', p: '', lat:5.4893, lng:7.0287},
+  {n:'Ahmadu Bello University Teaching Hospital (ABUTH)', s:'Kaduna', t:'112', p: '', lat:10.5908, lng:7.4390},
+  {n:'Barau Dikko Teaching Hospital, Kaduna', s:'Kaduna', t:'112', p: '', lat:10.5222, lng:7.4385},
+  {n:'Aminu Kano Teaching Hospital (AKTH)', s:'Kano', t:'112', p: '', lat:12.0475, lng:8.5186},
+  {n:'Federal Medical Centre, Kano', s:'Kano', t:'112', p: '', lat:12.0022, lng:8.5920},
+  {n:'Usmanu Danfodiyo University Teaching Hospital (UDUTH)', s:'Sokoto', t:'112', p: '', lat:13.0622, lng:5.2339},
+  {n:'Federal Medical Centre, Birnin Kebbi', s:'Kebbi', t:'112', p: '', lat:12.4539, lng:4.1976},
+  {n:'University of Maiduguri Teaching Hospital (UMTH)', s:'Borno', t:'112', p: '', lat:11.7928, lng:13.1395},
+  {n:'Federal Medical Centre, Yola', s:'Adamawa', t:'112', p: '', lat:9.2035, lng:12.4954},
+  {n:'Federal Medical Centre, Gombe', s:'Gombe', t:'112', p: '', lat:10.2900, lng:11.1670},
+  {n:'Jos University Teaching Hospital (JUTH)', s:'Plateau', t:'112', p: '', lat:9.8965, lng:8.8583},
+  {n:'Federal Medical Centre, Makurdi', s:'Benue', t:'112', p: '', lat:7.7322, lng:8.5390},
+  {n:'Federal Medical Centre, Lokoja', s:'Kogi', t:'112', p: '', lat:7.8024, lng:6.7430},
+  {n:'University of Ilorin Teaching Hospital (UITH)', s:'Kwara', t:'112', p: '', lat:8.4846, lng:4.5428},
+  {n:'Federal Medical Centre, Abeokuta', s:'Ogun', t:'112', p: '', lat:7.1610, lng:3.3425},
+  {n:'Federal Medical Centre, Owo', s:'Ondo', t:'112', p: '', lat:7.1960, lng:5.5915},
+  {n:'Ekiti State University Teaching Hospital', s:'Ekiti', t:'112', p: '', lat:7.7187, lng:5.2564},
+  {n:'Abubakar Tafawa Balewa University Teaching Hospital', s:'Bauchi', t:'', p: '', lat:10.3229189, lng:9.8313783},
+  {n:'Federal Teaching Hospital Abakaliki', s:'Ebonyi', t:'', p: '', lat:6.3210323, lng:8.0921466},
+  {n:'Benue State University Teaching Hospital', s:'Benue', t:'', p: '', lat:7.7261943, lng:8.5689914},
+  {n:'University of Calabar Teaching Hospital', s:'Cross River', t:'', p: '', lat:4.9553076, lng:8.3509878},
+  {n:'LAUTECH Teaching Hospital, Osogbo', s:'Osun', t:'', p: '', lat:7.7786176, lng:4.5514733},
+  {n:'Bowen University Teaching Hospital, Ogbomoso', s:'Oyo', t:'', p: '', lat:8.1359786, lng:4.2328378},
+  {n:'Modibbo Adama University Teaching Hospital', s:'Adamawa', t:'', p: '', lat:9.1945102, lng:12.4914788},
+  {n:'Federal Medical Centre, Umuahia', s:'Abia', t:'', p: '', lat:5.5193824, lng:7.4961292}
 ];
 /* ============ NAVIGATION ============ */
 const SCREENS = ['home','detail','hospitals','report','camera','reminders','doctor'];
@@ -2204,8 +2204,7 @@ function ensureHospitalMap(){
       hospitalMapStatus.textContent = 'Some map data could not be loaded. The hospital list is still available.';
     });
   }).catch(error => {
-    console.error('Unable to load MapLibre for the hospital map:', error);
-    hospitalMapStatus.textContent = 'Map unavailable. Check your internet connection; the hospital list is still available.';
+    console.error('Unable to load MapLibre for the hospital map: ''Map unavailable. Check your internet connection; the hospital list is still available.';
     hospitalMapPromise = null;
   });
   return hospitalMapPromise;
@@ -2237,7 +2236,7 @@ function renderHospitals(){
       ? `<div class="dist"><div class="km">${h._d.toFixed(1)}</div><div class="lbl">km</div></div>`
       : `<div class="dist"><div class="km" style="font-size:13px;">${h.s}</div><div class="lbl">state</div></div>`;
     const phone = String(h.p || '').replace(/\D/g,'');
-    const callAction = phone ? `<a class="act call" href="tel:${phone}" aria-label="Call ${escapeHtml(h.n)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>` : '';
+    const callAction = h.phone_verified === true && phone ? `<a class="act call" href="tel:${phone}" aria-label="Call ${escapeHtml(h.n)}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.127.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.573 2.81.7A2 2 0 0 1 22 16.92z"/></svg></a>` : '';
     return `<div class="hosp">
       ${dist}
       <div class="info"><h4>${escapeHtml(h.n)}</h4><div class="meta"><span class="pill">${escapeHtml(h.s)}</span>${userLoc && index===0 ? '<span class="pill closest">Closest listed</span>' : ''}${h.t ? `<span>Emergency line ${escapeHtml(h.t)}</span>` : ''}</div>${h.a ? `<div class="meta">${escapeHtml(h.a)}</div>` : ''}</div>

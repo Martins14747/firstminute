@@ -2,6 +2,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { EMERGENCIES, EMERGENCY_IDS, getEmergency, searchEmergencies } from '../data/emergencies.js';
 import { HOSPITALS, HOSPITAL_IDS, getHospital, listHospitals, listStates } from '../data/hospitals.js';
 import { VIDEO_PROMPTS, VIDEO_CAPTIONS, VIDEO_IDS, getVideoPrompt, getVideoCaption } from '../data/video-prompts.js';
@@ -59,7 +60,24 @@ test('hospitals: 38 hospitals with coordinates and contact fields', () => {
   for (const id of ['atbuth', 'fetha', 'bsuth', 'ucth', 'lautech-osogbo', 'buth', 'mauth-yola', 'fmc-umuahia']) {
     assert.ok(getHospital(id), `includes added facility ${id}`);
   }
-  assert.ok(HOSPITALS.filter((hospital) => hospital.p === '').length >= 8, 'added facilities do not invent phone numbers');
+  assert.ok(HOSPITALS.every((hospital) => hospital.p === ''), 'unverified illustrative phone numbers are not stored in the public dataset');
+  assert.ok(HOSPITALS.every((hospital) => hospital.phone_verified !== true), 'illustrative phone numbers are never treated as verified');
+});
+
+test('hospital finder UI does not embed unverified phone numbers or render their call links', () => {
+  const html = fs.readFileSync(new URL('../../download/firstminute.html', import.meta.url), 'utf8');
+  const start = html.indexOf('const HOSPITALS = [');
+  const end = html.indexOf('];', start);
+  assert.ok(start >= 0 && end > start, 'hospital directory data exists');
+  const directory = html.slice(start, end);
+  assert.doesNotMatch(directory, /p:\s*['"]\+234/);
+  assert.match(html, /h\.phone_verified === true && phone/);
+});
+
+test('hospitals: public lookup omits unverified phone numbers', () => {
+  assert.ok(listHospitals().every((hospital) => hospital.p === ''));
+  assert.equal(getHospital('luth').p, '');
+  assert.equal(getHospital('luth').phone_verified, undefined);
 });
 
 test('hospitals: listHospitals sorts by distance', () => {
